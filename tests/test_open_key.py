@@ -1,4 +1,5 @@
 """`o` opens, like Enter; `l`/`h` still move between panes."""
+
 from __future__ import annotations
 
 import pytest
@@ -36,7 +37,9 @@ async def test_open_folder_then_email(tmp_path, key):
 
 @pytest.mark.parametrize(("layout", "list_hint"), [("columns", "l open"), ("stacked", "o open")])
 async def test_open_hint_follows_the_layout(tmp_path, layout, list_hint):
-    cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "p.todo.txt"), "--layout", layout])
+    cfg = config_from_args(
+        ["--demo", "--priority-file", str(tmp_path / "p.todo.txt"), "--layout", layout]
+    )
     app = EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()

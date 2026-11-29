@@ -177,9 +177,13 @@ class WeekGrid(Widget, can_focus=True):
         self.events: list[EventSummary] = []
         self.cursor_day = 0  # index into self.days
         self.cursor_event_id: str | None = None
-        self.top_row: int | None = None  # first slot shown; None: the working day, once the size is known
+        self.top_row: int | None = (
+            None  # first slot shown; None: the working day, once the size is known
+        )
         self._blocks: dict[date, list[EventBlock]] = {}
-        self._hits: list[tuple[int, int, int, int, str]] = []  # (y, x0, x1, day index, event id) for clicks
+        self._hits: list[
+            tuple[int, int, int, int, str]
+        ] = []  # (y, x0, x1, day index, event id) for clicks
         self._body_rows = 20  # rows of the time grid, as last drawn
 
     # -- data ---------------------------------------------------------------------
@@ -206,7 +210,9 @@ class WeekGrid(Widget, can_focus=True):
             today = date.today()
             self.cursor_day = self.days.index(today) if today in self.days else 0
             self.cursor_event_id = None
-            self._select_event_near_row(find_row_of_time(datetime.now()) if today in self.days else None)
+            self._select_event_near_row(
+                find_row_of_time(datetime.now()) if today in self.days else None
+            )
         elif self.cursor_event_id not in {e.id for e in self._list_cursor_day_events()}:
             self.cursor_event_id = None
             self._select_event_near_row(None)
@@ -280,12 +286,17 @@ class WeekGrid(Widget, can_focus=True):
         if row is None:
             row = self.top_row if self.top_row is not None else WORK_START_HOUR * 60 // SLOT_MINUTES
             later = [b for b in blocks if b.end_row > row]
-            self.cursor_event_id = (later[0] if later else blocks[-1]).event.id if blocks else day_events[0].id
+            self.cursor_event_id = (
+                (later[0] if later else blocks[-1]).event.id if blocks else day_events[0].id
+            )
             return
         if not blocks:
             self.cursor_event_id = day_events[0].id
             return
-        nearest = min(blocks, key=lambda b: (0 if b.first_row <= row < b.end_row else 1, abs(b.first_row - row)))
+        nearest = min(
+            blocks,
+            key=lambda b: (0 if b.first_row <= row < b.end_row else 1, abs(b.first_row - row)),
+        )
         self.cursor_event_id = nearest.event.id
 
     def _scroll_to_cursor(self) -> None:
@@ -294,7 +305,9 @@ class WeekGrid(Widget, can_focus=True):
             return
         block = self._find_cursor_block()
         if block is not None:
-            self.top_row = scroll_to_show_rows(self.top_row, self._body_rows, block.first_row, block.end_row)
+            self.top_row = scroll_to_show_rows(
+                self.top_row, self._body_rows, block.first_row, block.end_row
+            )
 
     # -- actions ------------------------------------------------------------------
 
@@ -330,7 +343,9 @@ class WeekGrid(Widget, can_focus=True):
         if self.cursor_event_id not in ids:
             self.cursor_event_id = ids[0]
         else:
-            self.cursor_event_id = ids[max(0, min(len(ids) - 1, ids.index(self.cursor_event_id) + step))]
+            self.cursor_event_id = ids[
+                max(0, min(len(ids) - 1, ids.index(self.cursor_event_id) + step))
+            ]
         self._scroll_to_cursor()
         self.refresh()
 
@@ -497,10 +512,14 @@ class WeekGrid(Widget, can_focus=True):
             return Text("")
         c = self._read_colors()
         today, now = date.today(), datetime.now()
-        shown = choose_visible_days(len(self.days), self.cursor_day, width - TIME_COLUMN, MIN_DAY_WIDTH)
+        shown = choose_visible_days(
+            len(self.days), self.cursor_day, width - TIME_COLUMN, MIN_DAY_WIDTH
+        )
         columns = [
             (TIME_COLUMN + x + 1, w - 1, index)
-            for (x, w), index in zip(split_width(width - TIME_COLUMN, len(shown)), shown, strict=True)
+            for (x, w), index in zip(
+                split_width(width - TIME_COLUMN, len(shown)), shown, strict=True
+            )
         ]  # (first column after the separator, width, day index)
         all_day = {index: list_all_day_events(self.events, self.days[index]) for index in shown}
         strip_rows = min(MAX_ALL_DAY_ROWS, max((len(v) for v in all_day.values()), default=0))
@@ -511,16 +530,25 @@ class WeekGrid(Widget, can_focus=True):
         self.top_row = clamp_top_row(self.top_row, self._body_rows)
         lines = [self._draw_header(width, columns, c, today)]
         for row in range(strip_rows):
-            lines.append(self._draw_all_day_row(len(lines), row, strip_rows, width, columns, all_day, c, today))
+            lines.append(
+                self._draw_all_day_row(
+                    len(lines), row, strip_rows, width, columns, all_day, c, today
+                )
+            )
         lines.append(self._draw_separator(width, columns, c))
         day_rows = count_slots_per_day()
         for row in range(self.top_row, self.top_row + self._body_rows):
             # A terminal taller than the whole day: the rest stays blank (no 24:00, 25:00, ...).
-            lines.append(self._draw_time_row(len(lines), row, width, columns, c, today, now)
-                         if row < day_rows else _Line(width))
+            lines.append(
+                self._draw_time_row(len(lines), row, width, columns, c, today, now)
+                if row < day_rows
+                else _Line(width)
+            )
         return Text("\n").join(line.build_text() for line in lines)
 
-    def _draw_header(self, width: int, columns: list[tuple[int, int, int]], c: dict[str, str], today: date) -> _Line:
+    def _draw_header(
+        self, width: int, columns: list[tuple[int, int, int]], c: dict[str, str], today: date
+    ) -> _Line:
         """Draw the day headers: weekday and date, today highlighted, past
         days dim, ↑/↓ counts of events scrolled out of view.
 
@@ -542,13 +570,21 @@ class WeekGrid(Widget, can_focus=True):
         """
         line = _Line(width)
         first, last = self.days[0], self.days[-1]
-        week = f"w{first.isocalendar()[1]:02d}" if first.isocalendar()[1] == last.isocalendar()[1] else ""
+        week = (
+            f"w{first.isocalendar()[1]:02d}"
+            if first.isocalendar()[1] == last.isocalendar()[1]
+            else ""
+        )
         line.put_text(0, week, c["dim"])
         for x, w, index in columns:
             day = self.days[index]
             line.put_text(x - 1, "│", c["border"])
-            above, below = count_hidden_blocks(self._blocks.get(day, []), self.top_row or 0, self._body_rows)
-            marks = " ".join(m for m in (f"↑{above}" if above else "", f"↓{below}" if below else "") if m)
+            above, below = count_hidden_blocks(
+                self._blocks.get(day, []), self.top_row or 0, self._body_rows
+            )
+            marks = " ".join(
+                m for m in (f"↑{above}" if above else "", f"↓{below}" if below else "") if m
+            )
             label = build_day_label(day, w - 1)
             if day == today:
                 style = f"bold {c['mode_fg']} on {c['accent']}"
@@ -557,7 +593,11 @@ class WeekGrid(Widget, can_focus=True):
             else:
                 style = "bold"
             line.put_text(x, " " * w, style)
-            line.put_text(x + 1, label, f"{style} underline" if index == self.cursor_day and self.has_focus else style)
+            line.put_text(
+                x + 1,
+                label,
+                f"{style} underline" if index == self.cursor_day and self.has_focus else style,
+            )
             if marks and len(label) + len(marks) + 3 <= w:
                 line.put_text(x + w - len(marks) - 1, marks, style)
         return line
@@ -608,7 +648,10 @@ class WeekGrid(Widget, can_focus=True):
             if row >= len(day_events):
                 continue
             if row == strip_rows - 1 and len(day_events) > strip_rows:
-                cursor_hidden = self.cursor_event_id in {e.id for e in day_events[row:]} and index == self.cursor_day
+                cursor_hidden = (
+                    self.cursor_event_id in {e.id for e in day_events[row:]}
+                    and index == self.cursor_day
+                )
                 if not cursor_hidden:
                     line.put_text(x, fit_text(f" +{len(day_events) - row} more", w), c["dim"])
                     continue
@@ -623,7 +666,9 @@ class WeekGrid(Widget, can_focus=True):
             self._hits.append((y, x, x + w, index, event.id))
         return line
 
-    def _draw_separator(self, width: int, columns: list[tuple[int, int, int]], c: dict[str, str]) -> _Line:
+    def _draw_separator(
+        self, width: int, columns: list[tuple[int, int, int]], c: dict[str, str]
+    ) -> _Line:
         """Draw the rule between the header (and all-day strip) and the hours.
 
         Parameters
@@ -701,7 +746,11 @@ class WeekGrid(Widget, can_focus=True):
             for block in self._blocks.get(day, []):
                 if block.first_row <= row < block.end_row:
                     self._draw_block_cell(line, y, row, x, w, index, block, c, now)
-        if today in self.days and row == now_row and any(self.days[i] == today for _, _, i in columns):
+        if (
+            today in self.days
+            and row == now_row
+            and any(self.days[i] == today for _, _, i in columns)
+        ):
             line.put_text(0, f"{now:%H:%M}", f"bold {c['error']}")
         return line
 
@@ -787,7 +836,11 @@ class WeekGrid(Widget, can_focus=True):
             A Rich style.
         """
         if selected:
-            return f"bold {c['mode_fg']} on {c['accent']}" if self.has_focus else f"bold {c['fg']} on {c['cursor']}"
+            return (
+                f"bold {c['mode_fg']} on {c['accent']}"
+                if self.has_focus
+                else f"bold {c['fg']} on {c['cursor']}"
+            )
         return f"{c['dim'] if past else c['fg']} on {c['block']}"
 
     def _style_bar(self, event: EventSummary, selected: bool, past: bool, c: dict[str, str]) -> str:
@@ -812,8 +865,12 @@ class WeekGrid(Widget, can_focus=True):
         """
         background = (c["accent"] if self.has_focus else c["cursor"]) if selected else c["block"]
         show_as = (event.show_as or "Busy").lower()
-        color = {"oof": c["error"], "tentative": c["warning"], "free": c["dim"],
-                 "workingelsewhere": c["key"]}.get(show_as, c["accent"])
+        color = {
+            "oof": c["error"],
+            "tentative": c["warning"],
+            "free": c["dim"],
+            "workingelsewhere": c["key"],
+        }.get(show_as, c["accent"])
         if selected and self.has_focus:
             color = c["mode_fg"]
         elif past:

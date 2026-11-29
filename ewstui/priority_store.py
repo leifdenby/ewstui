@@ -20,6 +20,7 @@ Format reminder (https://github.com/todotxt/todo.txt):
 following the same convention several todo.txt clients (e.g. topydo)
 use, since the spec itself drops `(A)` once a task is marked done.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -46,14 +47,14 @@ class PriorityEntry:
     """
 
     key: str
-    priority: str | None       # 'A'..'Z', or None (unprioritized)
+    priority: str | None  # 'A'..'Z', or None (unprioritized)
     completed: bool
     completion_date: str | None
     creation_date: str | None
-    description: str           # human-readable text, tags stripped out
-    projects: list[str] = field(default_factory=list)   # e.g. ["email"]
+    description: str  # human-readable text, tags stripped out
+    projects: list[str] = field(default_factory=list)  # e.g. ["email"]
     contexts: list[str] = field(default_factory=list)
-    kv: dict[str, str] = field(default_factory=dict)     # e.g. {"id": "...", "folder": "inbox"}
+    kv: dict[str, str] = field(default_factory=dict)  # e.g. {"id": "...", "folder": "inbox"}
     # The line exactly as it was in the file; written back unchanged unless
     # ewstui modifies the entry (dirty), so other tools' formatting survives.
     raw: str | None = None
@@ -123,24 +124,24 @@ def parse_line(line: str) -> PriorityEntry | None:
     m = _DONE_RE.match(rest)
     if m:
         completed = True
-        rest = rest[m.end():]
+        rest = rest[m.end() :]
         m2 = _DATE_RE.match(rest)
         if m2:
             completion_date = m2.group(1)
-            rest = rest[m2.end():]
+            rest = rest[m2.end() :]
             m3 = _DATE_RE.match(rest)
             if m3:
                 creation_date = m3.group(1)
-                rest = rest[m3.end():]
+                rest = rest[m3.end() :]
     else:
         m = _PRIORITY_RE.match(rest)
         if m:
             priority = m.group(1)
-            rest = rest[m.end():]
+            rest = rest[m.end() :]
         m2 = _DATE_RE.match(rest)
         if m2:
             creation_date = m2.group(1)
-            rest = rest[m2.end():]
+            rest = rest[m2.end() :]
 
     projects: list[str] = []
     contexts: list[str] = []
@@ -251,9 +252,15 @@ class PriorityStore:
 
     # -- queries --------------------------------------------------------
 
-    def list_entries(self, include_completed: bool = False, email_only: bool = False) -> list[PriorityEntry]:
+    def list_entries(
+        self, include_completed: bool = False, email_only: bool = False
+    ) -> list[PriorityEntry]:
         self._refresh()
-        entries = [e for e in self._entries if (include_completed or not e.completed) and (e.is_email or not email_only)]
+        entries = [
+            e
+            for e in self._entries
+            if (include_completed or not e.completed) and (e.is_email or not email_only)
+        ]
 
         def sort_key(e: PriorityEntry):
             # Priority A..Z first (in order), then unprioritized, then by creation date.
@@ -273,7 +280,11 @@ class PriorityStore:
         """message id -> priority letter (None: on the list, no priority)
         for open email entries — for the mail list's P column."""
         self._refresh()
-        return {e.message_id: e.priority for e in self._entries if e.is_email and e.message_id and not e.completed}
+        return {
+            e.message_id: e.priority
+            for e in self._entries
+            if e.is_email and e.message_id and not e.completed
+        }
 
     # -- mutations (all read-modify-write; False = key no longer matches) --
 
@@ -313,8 +324,13 @@ class PriorityStore:
             description=_sanitize_description(description),
             projects=[],
             contexts=[EMAIL_TAG],
-            kv={"id": message_id, "folder": folder_id, "from": sender, **({"msgid": internet_id} if internet_id else {}),
-                **dates},
+            kv={
+                "id": message_id,
+                "folder": folder_id,
+                "from": sender,
+                **({"msgid": internet_id} if internet_id else {}),
+                **dates,
+            },
         )
         self._lines.append(entry)
         self.save()
@@ -437,7 +453,7 @@ _DATE_FIELD_RE = re.compile(r"^(?:(due|t):(\d{4}-\d{2}-\d{2})|(dur):(\d+[mhd]))$
 
 
 def split_date_fields(note: str) -> tuple[str, dict[str, str]]:
-    """"call Bo due:2026-10-01 dur:30m" -> ("call Bo", {"due": "2026-10-01",
+    """ "call Bo due:2026-10-01 dur:30m" -> ("call Bo", {"due": "2026-10-01",
     "dur": "30m"}): those fields become todo.txt key:value fields, not note
     text."""
     words, fields = [], {}
@@ -484,7 +500,7 @@ def split_note(description: str, subject: str | None = None) -> tuple[str, str]:
         if description == subject:
             return description, ""
         if description.startswith(subject + NOTE_SEPARATOR):
-            return subject, description[len(subject) + len(NOTE_SEPARATOR):]
+            return subject, description[len(subject) + len(NOTE_SEPARATOR) :]
     text, sep, note = description.partition(NOTE_SEPARATOR)
     return (text, note) if sep else (description, "")
 

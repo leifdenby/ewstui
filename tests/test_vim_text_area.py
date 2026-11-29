@@ -1,7 +1,7 @@
 """vim modes in the email text box (VimTextArea)."""
+
 from __future__ import annotations
 
-import pytest
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 
@@ -76,7 +76,10 @@ async def test_colon_commands_are_posted():
         assert commands == ["wq", "x"]
         await pilot.press("colon", "q", "escape", "enter")
         await pilot.pause()
-        assert commands == ["wq", "x"] and area.cursor_location == (1, 0)  # that Enter was a move down
+        assert commands == ["wq", "x"] and area.cursor_location == (
+            1,
+            0,
+        )  # that Enter was a move down
         assert pilot.app.escaped == 0
 
 
@@ -210,13 +213,17 @@ async def test_in_the_compose_view_colon_wq_saves_to_drafts(tmp_path):
         await pilot.press("colon", "w", "q", "enter")
         await pilot.pause()
         assert not isinstance(app.screen, ComposeScreen)
-    assert mail.get_message("drafts", mail.list_messages("drafts")[0].id).body_text.startswith("Thanks!")
+    assert mail.get_message("drafts", mail.list_messages("drafts")[0].id).body_text.startswith(
+        "Thanks!"
+    )
 
 
 async def test_r_replaces_characters():
     async with Host().run_test() as pilot:
         area = await normal(pilot, "r", "J")
-        assert area.text.startswith("Jello") and area.mode == NORMAL and area.cursor_location == (0, 0)
+        assert (
+            area.text.startswith("Jello") and area.mode == NORMAL and area.cursor_location == (0, 0)
+        )
         await pilot.press("w", "3", "r", "x")
         assert area.text.startswith("Jello xxxre") and area.cursor_location == (0, 8)
         await pilot.press("dollar_sign", "5", "r", "z")  # not that many characters left: nothing

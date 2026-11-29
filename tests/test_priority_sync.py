@@ -1,6 +1,7 @@
 """Priority list: always in step with todo.txt on disk, never rewriting other
 tools' lines, email-only view, and the P column in the message list.
 All on temp files."""
+
 from __future__ import annotations
 
 import os
@@ -55,7 +56,9 @@ def test_mutation_after_external_edit_keeps_that_edit(todo):
     store = PriorityStore(todo)
     todo.write_text(todo.read_text() + "Buy milk @shop\n")  # another tool adds a task
     bump_mtime(todo)
-    store.add_email("m2", "inbox", "Re: EWS bridge project", "colleague@corp.example", priority=None)
+    store.add_email(
+        "m2", "inbox", "Re: EWS bridge project", "colleague@corp.example", priority=None
+    )
     text = todo.read_text()
     assert "Buy milk @shop" in text and "id:m2" in text
 
@@ -76,7 +79,9 @@ def test_add_email_appends_one_line(todo):
     store = PriorityStore(todo)
     store.add_email("m2", "inbox", "Re: EWS bridge project", "c@corp.example", priority=None)
     assert todo.read_text().startswith(OTHER_TOOLS)
-    assert todo.read_text().splitlines()[-1].endswith(" @email id:m2 folder:inbox from:c@corp.example")
+    assert (
+        todo.read_text().splitlines()[-1].endswith(" @email id:m2 folder:inbox from:c@corp.example")
+    )
 
 
 def test_stale_key_after_external_reorder_changes_nothing(todo):
@@ -98,12 +103,17 @@ def test_keys_are_stable_while_the_file_is_unchanged(todo):
 
 def test_new_entries_use_the_email_context_and_both_tags_count(todo):
     with todo.open("a") as f:
-        f.write("Plain task with an email word +emailing @phone\n")  # neither tag: not an email item
+        f.write(
+            "Plain task with an email word +emailing @phone\n"
+        )  # neither tag: not an email item
     store = PriorityStore(todo)
     entry = store.add_email("m2", "inbox", "Hello", "c@corp.example", priority=None)
     assert entry.contexts == ["email"] and entry.projects == []
     assert "+email" not in todo.read_text().splitlines()[-1]
-    assert [e.message_id for e in store.list_entries(email_only=True)] == ["m1", "m2"]  # +email and @email
+    assert [e.message_id for e in store.list_entries(email_only=True)] == [
+        "m1",
+        "m2",
+    ]  # +email and @email
 
 
 def test_priorities_by_message_covers_open_email_entries_only(todo):
@@ -149,7 +159,10 @@ async def test_add_notice_names_the_file(tmp_path, todo):
 
 def pri_column(app) -> dict[str, str]:
     table = app.query_one("#messages", MessageTable)
-    return {table.coordinate_to_cell_key((i, 0)).row_key.value: table.get_row_at(i)[1] for i in range(table.row_count)}
+    return {
+        table.coordinate_to_cell_key((i, 0)).row_key.value: table.get_row_at(i)[1]
+        for i in range(table.row_count)
+    }
 
 
 async def test_p_column_shows_priorities(tmp_path, todo):
@@ -160,7 +173,9 @@ async def test_p_column_shows_priorities(tmp_path, todo):
         await pilot.press("j", "P")  # m2 onto the list, no priority yet
         await pilot.pause()
         assert pri_column(app)["m2"] == "-"
-        assert app.query_one("#messages", MessageTable)._current_message_id() == "m2"  # cursor untouched
+        assert (
+            app.query_one("#messages", MessageTable)._current_message_id() == "m2"
+        )  # cursor untouched
 
 
 async def test_setting_a_priority_in_the_view_updates_the_column(tmp_path, todo):

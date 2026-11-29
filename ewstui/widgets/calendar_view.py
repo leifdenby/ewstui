@@ -105,10 +105,20 @@ class CalendarView(DataTable):
             style = "dim" if day < today else ""
             label = Text(day.strftime("%a %Y-%m-%d"), style="bold" if day == today else style)
             if not day_events:
-                self.add_row(label, "", Text("nothing on", style="dim"), "", key=f"{EMPTY_DAY}{day}")
+                self.add_row(
+                    label, "", Text("nothing on", style="dim"), "", key=f"{EMPTY_DAY}{day}"
+                )
             for n, ev in enumerate(day_events):
-                time_str = "all day" if ev.is_all_day else f"{ev.start.strftime('%H:%M')}-{ev.end.strftime('%H:%M')}"
-                cells = (Text(time_str, style=style), Text(ev.subject, style=style), Text(ev.location, style=style))
+                time_str = (
+                    "all day"
+                    if ev.is_all_day
+                    else f"{ev.start.strftime('%H:%M')}-{ev.end.strftime('%H:%M')}"
+                )
+                cells = (
+                    Text(time_str, style=style),
+                    Text(ev.subject, style=style),
+                    Text(ev.location, style=style),
+                )
                 self.add_row(label if n == 0 else "", *cells, key=ev.id)
         if start_row:
             self._row = start_row
@@ -185,7 +195,7 @@ class CalendarView(DataTable):
         except Exception:
             return None
         if key and key.startswith(EMPTY_DAY):
-            return date.fromisoformat(key[len(EMPTY_DAY):])
+            return date.fromisoformat(key[len(EMPTY_DAY) :])
         return None
 
     def action_find_room(self) -> None:

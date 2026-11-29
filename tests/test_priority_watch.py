@@ -1,4 +1,5 @@
 """The open priority view picks up edits made to todo.txt elsewhere."""
+
 from __future__ import annotations
 
 import os
@@ -45,7 +46,9 @@ async def test_external_edit_appears_in_the_open_view(tmp_path):
     async with app.run_test(size=(160, 40)) as pilot:
         await open_priority(app, pilot)
         assert descriptions(app) == ["Q3 budget", "Lunch"]
-        external_write(todo, LINES + "(C) 2026-09-25 New from outside @email id:m3 folder:inbox from:x@x\n")
+        external_write(
+            todo, LINES + "(C) 2026-09-25 New from outside @email id:m3 folder:inbox from:x@x\n"
+        )
         app._watch_priority_file()  # the 1-second timer's tick
         await pilot.pause()
         assert descriptions(app) == ["Q3 budget", "Lunch", "New from outside"]
@@ -69,7 +72,9 @@ async def test_cursor_stays_on_the_same_item_when_lines_move(tmp_path):
         await pilot.press("j")  # on "Lunch"
         await pilot.pause()
         # outside edit: Lunch becomes (A) and moves to the top, and gets retitled
-        external_write(todo, LINES.replace("(B) 2026-09-24 Lunch", "(A) 2026-09-20 Lunch with the team"))
+        external_write(
+            todo, LINES.replace("(B) 2026-09-24 Lunch", "(A) 2026-09-20 Lunch with the team")
+        )
         app._watch_priority_file()
         await pilot.pause()
         assert view.current_entry().description == "Lunch with the team"
@@ -84,7 +89,10 @@ async def test_p_column_follows_outside_edits(tmp_path):
         await pilot.press("1")
         await pilot.pause()
         table = app.query_one("#messages", MessageTable)
-        pri = {table.coordinate_to_cell_key((i, 0)).row_key.value: table.get_row_at(i)[1] for i in range(table.row_count)}
+        pri = {
+            table.coordinate_to_cell_key((i, 0)).row_key.value: table.get_row_at(i)[1]
+            for i in range(table.row_count)
+        }
         assert pri["m4"] == "D"
 
 

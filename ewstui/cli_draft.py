@@ -23,6 +23,7 @@ A list can also continue on the next lines (``  - bob@corp.example``).
 ``attach`` takes one file per line; a relative path is relative to the
 draft file's folder (to the current one for stdin).
 """
+
 from __future__ import annotations
 
 import re
@@ -187,7 +188,9 @@ def split_header_block(text: str) -> tuple[dict[str, str], str]:
     try:
         end = next(i for i, line in enumerate(lines[1:], 1) if line.strip() == "---")
     except StopIteration:
-        raise DraftError("the header block starting with --- on line 1 has no closing --- line") from None
+        raise DraftError(
+            "the header block starting with --- on line 1 has no closing --- line"
+        ) from None
     headers: dict[str, str] = {}
     key = None
     for n, line in enumerate(lines[1:end], 2):
@@ -202,11 +205,13 @@ def split_header_block(text: str) -> tuple[dict[str, str], str]:
         name, sep, value = line.partition(":")
         key = name.strip().casefold().replace("_", "-")
         if not sep or key not in KEYS:
-            raise DraftError(f"line {n}: expected one of {', '.join(KEYS)} as 'name: value', got {line.strip()!r}")
+            raise DraftError(
+                f"line {n}: expected one of {', '.join(KEYS)} as 'name: value', got {line.strip()!r}"
+            )
         if key in headers:
             raise DraftError(f"line {n}: {key} is given twice")
         headers[key] = value.strip()
-    return headers, "\n".join(lines[end + 1:])
+    return headers, "\n".join(lines[end + 1 :])
 
 
 def parse_draft(text: str, base_dir: Path | None = None) -> DraftSpec:
@@ -242,8 +247,11 @@ def parse_draft(text: str, base_dir: Path | None = None) -> DraftSpec:
         spec.reply_all = parse_bool("reply-all", headers["reply-all"])
     if "quote" in headers:
         spec.quote = parse_bool("quote", headers["quote"])
-    spec.attachments = [resolve_attachment_path(line, base_dir)
-                        for line in headers.get("attach", "").splitlines() if line.strip()]
+    spec.attachments = [
+        resolve_attachment_path(line, base_dir)
+        for line in headers.get("attach", "").splitlines()
+        if line.strip()
+    ]
     return spec
 
 
@@ -369,18 +377,28 @@ def submit_draft(client, spec: DraftSpec, send: bool = False, me: str = "") -> D
         if not to and not cc:
             to, cc = reply_recipients(original, spec.reply_all, me)
         subject = subject or build_reply_subject(original.subject)
-        fields = {"subject": subject, "body": spec.body, "to": to, "cc": cc, "reply_all": spec.reply_all,
-                  "full_body": not spec.quote, **extra}
+        fields = {
+            "subject": subject,
+            "body": spec.body,
+            "to": to,
+            "cc": cc,
+            "reply_all": spec.reply_all,
+            "full_body": not spec.quote,
+            **extra,
+        }
         (client.reply if send else client.save_reply_draft)(folder_id, item_id, **fields)
         kind = "reply-all" if spec.reply_all else "reply"
-        return DraftResult(kind, subject, to, cc, original, dict(getattr(original, "names", None) or {}), files)
+        return DraftResult(
+            kind, subject, to, cc, original, dict(getattr(original, "names", None) or {}), files
+        )
     if spec.forward:
         folder_id, item_id, original = fetch_original(client, spec.forward)
         if send and not (to or cc):
             raise DraftError("who to? Give to (or cc) to forward it")
         subject = subject or build_forward_subject(original.subject)
-        (client.forward if send else client.save_forward_draft)(folder_id, item_id, subject=subject,
-                                                                body=spec.body, to=to, cc=cc, **extra)
+        (client.forward if send else client.save_forward_draft)(
+            folder_id, item_id, subject=subject, body=spec.body, to=to, cc=cc, **extra
+        )
         return DraftResult("forward", subject, to, cc, original, attachments=files)
     if send:
         client.send_mail(to, subject, spec.body, cc=cc, **extra)
@@ -402,19 +420,30 @@ def format_result_lines(result: DraftResult, send: bool) -> list[str]:
     -------
     list[str]
     """
-    what = {"new": "New email", "reply": "Reply", "reply-all": "Reply to all", "forward": "Forward"}[result.kind]
+    what = {
+        "new": "New email",
+        "reply": "Reply",
+        "reply-all": "Reply to all",
+        "forward": "Forward",
+    }[result.kind]
     lines = [f"{what} {'sent' if send else 'saved to Drafts'}: {result.subject}"]
     if result.original is not None:
         o = result.original
         when = f", {o.received:%Y-%m-%d %H:%M}" if getattr(o, "received", None) else ""
-        lines.append(f"  {'answering' if result.kind != 'forward' else 'forwarding'}: "
-                     f"{o.subject} (from {o.sender}{when})")
+        lines.append(
+            f"  {'answering' if result.kind != 'forward' else 'forwarding'}: "
+            f"{o.subject} (from {o.sender}{when})"
+        )
     for label, addresses in (("To", result.to), ("Cc", result.cc)):
         if addresses:
-            lines.append(f"  {label}: " + format_recipients(addresses, result.names).replace("\n", ", "))
+            lines.append(
+                f"  {label}: " + format_recipients(addresses, result.names).replace("\n", ", ")
+            )
     if result.attachments:
-        lines.append("  Attached: " + ", ".join(f"{p.name} ({format_size(p.stat().st_size)})"
-                                                for p in result.attachments))
+        lines.append(
+            "  Attached: "
+            + ", ".join(f"{p.name} ({format_size(p.stat().st_size)})" for p in result.attachments)
+        )
     if not send:
         lines.append("Review and send it from Drafts (ewstui, Outlook or OWA).")
     return lines

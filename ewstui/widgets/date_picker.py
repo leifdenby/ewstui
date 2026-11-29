@@ -4,6 +4,7 @@ v starts selecting a range of days (the same keys extend it; v again, or
 clear_range(), ends it). Marked dates (e.g. ones an email mentions) stand
 out; today is underlined.
 """
+
 from __future__ import annotations
 
 import calendar
@@ -56,8 +57,14 @@ class DatePicker(Widget, can_focus=True):
             self.first, self.last = picker.days
             super().__init__()
 
-    def __init__(self, value: date | None = None, marked: list[date] | None = None, today: date | None = None,
-                 anchor: date | None = None, **kwargs):
+    def __init__(
+        self,
+        value: date | None = None,
+        marked: list[date] | None = None,
+        today: date | None = None,
+        anchor: date | None = None,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self.today = today or date.today()
         self.marked = list(marked or [])
@@ -127,10 +134,18 @@ class DatePicker(Widget, can_focus=True):
                 elif in_range:  # the selected days: a band in the accent colour
                     style = [f"b {c.get('tux-mode-fg', 'black')} on {c.get('tux-mode-bg', 'blue')}"]
                 text = f"{day.day:>2}"
-                cell = Content.from_markup(f"[{' '.join(style)}]$t[/]", t=text) if style else Content(text)
+                cell = (
+                    Content.from_markup(f"[{' '.join(style)}]$t[/]", t=text)
+                    if style
+                    else Content(text)
+                )
                 # The gap between two selected days is filled too, so the range reads as one band.
                 gap_on = in_range and i < 6 and day < last
-                gap = Content.from_markup(f"[on {c.get('tux-mode-bg', 'blue')}] [/]") if gap_on else Content(" ")
+                gap = (
+                    Content.from_markup(f"[on {c.get('tux-mode-bg', 'blue')}] [/]")
+                    if gap_on
+                    else Content(" ")
+                )
                 line += cell + (gap if i < 6 else Content(""))
             lines.append(line)
         return Content("\n").join(lines)

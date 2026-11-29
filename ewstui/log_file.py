@@ -3,6 +3,7 @@ Where ewstui writes its log: a per-user, OS-appropriate location rather
 than the current directory, unless overridden with --log-file or the
 EWSTUI_LOG_FILE environment variable.
 """
+
 from __future__ import annotations
 
 import os

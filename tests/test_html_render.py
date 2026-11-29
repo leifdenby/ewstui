@@ -8,7 +8,12 @@ from textual.style import Style
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
-from ewstui.html_render import adjust_color_for_background, compute_contrast, parse_color, render_html
+from ewstui.html_render import (
+    adjust_color_for_background,
+    compute_contrast,
+    parse_color,
+    render_html,
+)
 from ewstui.widgets.preview import PreviewPane
 
 DARK = "#101010"
@@ -49,7 +54,9 @@ def test_bold_italic_underline_strike() -> None:
 
 
 def test_inline_css_weight_and_style() -> None:
-    content = render_html('<span style="font-weight:700">heavy</span> <span style="font-style: italic">lean</span>')
+    content = render_html(
+        '<span style="font-weight:700">heavy</span> <span style="font-style: italic">lean</span>'
+    )
     assert style_at(content, "heavy").bold and style_at(content, "lean").italic
 
 
@@ -78,7 +85,9 @@ def test_unclosed_list_items() -> None:
 
 
 def test_blockquote_gets_bars() -> None:
-    assert render_html("<p>me</p><blockquote>you<br>said</blockquote>").plain == "me\n\n│ you\n│ said"
+    assert (
+        render_html("<p>me</p><blockquote>you<br>said</blockquote>").plain == "me\n\n│ you\n│ said"
+    )
 
 
 def test_nested_blockquotes_get_one_bar_per_level() -> None:
@@ -96,7 +105,10 @@ def test_outlook_left_border_div_is_a_quote() -> None:
 
 
 def test_div_without_visible_left_border_is_not_a_quote() -> None:
-    assert render_html('<div style="border-left:none">a</div><div style="border:none">b</div>').plain == "a\nb"
+    assert (
+        render_html('<div style="border-left:none">a</div><div style="border:none">b</div>').plain
+        == "a\nb"
+    )
 
 
 def test_head_style_script_and_hidden_are_skipped() -> None:
@@ -130,14 +142,18 @@ def test_image_alt_text_shown_and_untitled_images_dropped() -> None:
 
 
 def test_greys_fall_back_to_theme_text_colour() -> None:
-    content = render_html('<span style="color:#000000">black</span> <font color="#808080">grey</font>')
+    content = render_html(
+        '<span style="color:#000000">black</span> <font color="#808080">grey</font>'
+    )
     assert style_at(content, "black").foreground is None
     assert style_at(content, "grey").foreground is None
 
 
 @pytest.mark.parametrize("background", [DARK, LIGHT])
 def test_colours_kept_but_made_readable(background: str) -> None:
-    content = render_html('<span style="color:#1F497D">navy</span> <font color=red>red</font>', background=background)
+    content = render_html(
+        '<span style="color:#1F497D">navy</span> <font color=red>red</font>', background=background
+    )
     for word in ("navy", "red"):
         foreground = style_at(content, word).foreground
         assert foreground is not None
@@ -155,7 +171,9 @@ def test_inline_highlight_gets_contrasting_text() -> None:
 
 
 def test_block_backgrounds_ignored() -> None:
-    assert style_at(render_html('<td style="background:#336699">cell</td>'), "cell").background is None
+    assert (
+        style_at(render_html('<td style="background:#336699">cell</td>'), "cell").background is None
+    )
 
 
 def test_parse_color_variants() -> None:
@@ -165,7 +183,9 @@ def test_parse_color_variants() -> None:
 
 
 def test_broken_html_does_not_raise() -> None:
-    assert render_html("<b>unclosed <i>tags</b> and </div> strays").plain == "unclosed tags and strays"
+    assert (
+        render_html("<b>unclosed <i>tags</b> and </div> strays").plain == "unclosed tags and strays"
+    )
 
 
 # -- in the reading pane ---------------------------------------------------

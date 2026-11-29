@@ -1,4 +1,5 @@
 """The ? help overlay: visible, tuxedo-style two columns, scrollable."""
+
 from __future__ import annotations
 
 import pytest
@@ -44,7 +45,9 @@ async def test_help_is_visible_in_two_columns_on_a_wide_terminal(tmp_path):
         left, right = screen.query_one("#help-left").region, screen.query_one("#help-right").region
         assert left.width > 30 and left.height > 10 and right.width > 30  # the old bug: 0x0
         assert left.y == right.y and left.right <= right.x  # side by side
-        assert plain(screen, "left").startswith("MAIL") and plain(screen, "right").startswith("GLOBAL")
+        assert plain(screen, "left").startswith("MAIL") and plain(screen, "right").startswith(
+            "GLOBAL"
+        )
 
 
 async def test_help_stacks_and_scrolls_on_a_small_terminal(tmp_path):
@@ -66,7 +69,9 @@ async def test_help_stacks_and_scrolls_on_a_small_terminal(tmp_path):
 def test_help_lists_every_documented_key():
     documented = set()
     for mode, columns in keymap.HELP_COLUMNS.items():
-        assert any(title == "GLOBAL" for column in columns for title, _ in column), mode  # everywhere
+        assert any(title == "GLOBAL" for column in columns for title, _ in column), (
+            mode
+        )  # everywhere
         for column in columns:
             for title, keys in column:
                 assert keys, title
@@ -104,7 +109,9 @@ async def test_help_colours_follow_the_theme(tmp_path):
         async with app.run_test(size=(140, 50)) as pilot:
             screen = await open_help(app, pilot)
             text = screen.query_one("#help-left", Static).render()
-            title_style = next(span.style for span in text.spans if text.plain[span.start:span.end] == "MAIL\n")
+            title_style = next(
+                span.style for span in text.spans if text.plain[span.start : span.end] == "MAIL\n"
+            )
             rich_style = title_style.rich_style  # Textual Style -> Rich Style
             assert rich_style.color.triplet.hex == accent and rich_style.bold
 

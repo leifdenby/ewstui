@@ -1,6 +1,7 @@
 """Priority entries follow their email by Internet Message-ID: moves made in
 ewstui update the entry at once; moves made elsewhere are found by a search
 when jumping. All on temp files and the demo backend."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -52,11 +53,17 @@ async def test_adding_stores_the_message_id(tmp_path):
         await pilot.press("j", "P")  # m2
         await pilot.pause()
     e = entry(todo)
-    assert e.internet_id == "<m2@demo.corp.example>" and e.message_id == "m2" and e.folder_id == "inbox"
+    assert (
+        e.internet_id == "<m2@demo.corp.example>"
+        and e.message_id == "m2"
+        and e.folder_id == "inbox"
+    )
 
 
 async def test_opening_a_message_fills_in_a_missing_message_id(tmp_path):
-    app, todo = make_app(tmp_path, "(A) 2026-09-24 IT maintenance @email id:m3 folder:inbox from:it@x\n")
+    app, todo = make_app(
+        tmp_path, "(A) 2026-09-24 IT maintenance @email id:m3 folder:inbox from:it@x\n"
+    )
     async with app.run_test(size=(160, 40)) as pilot:
         await pilot.pause()
         await pilot.press("j", "j")  # preview m3
@@ -82,7 +89,9 @@ async def test_moving_in_ewstui_updates_the_entry_and_jump_still_works(tmp_path,
         assert entry(todo).folder_id == dest
         await jump(app, pilot)
         assert on_message(app) == (dest, "m1")
-        assert app.query_one("#messages", MessageTable).get_row_at(0)[1] == "A"  # P column follows too
+        assert (
+            app.query_one("#messages", MessageTable).get_row_at(0)[1] == "A"
+        )  # P column follows too
 
 
 async def test_undo_moves_the_entry_back(tmp_path):
@@ -110,7 +119,8 @@ def move_behind_our_back(app, message_id, dest, new_id):
 
 async def test_jump_finds_an_email_moved_elsewhere_and_updates_the_entry(tmp_path):
     app, todo = make_app(
-        tmp_path, "(A) 2026-09-24 Lunch @email id:m4 folder:inbox from:f@x msgid:<m4@demo.corp.example>\n"
+        tmp_path,
+        "(A) 2026-09-24 Lunch @email id:m4 folder:inbox from:f@x msgid:<m4@demo.corp.example>\n",
     )
     async with app.run_test(size=(160, 40)) as pilot:
         await pilot.pause()
@@ -123,7 +133,8 @@ async def test_jump_finds_an_email_moved_elsewhere_and_updates_the_entry(tmp_pat
 
 async def test_jump_reports_an_email_that_is_nowhere(tmp_path):
     app, todo = make_app(
-        tmp_path, "(A) 2026-09-24 Gone @email id:zz folder:inbox from:f@x msgid:<zz@demo.corp.example>\n"
+        tmp_path,
+        "(A) 2026-09-24 Gone @email id:zz folder:inbox from:f@x msgid:<zz@demo.corp.example>\n",
     )
     seen = []
     async with app.run_test(size=(160, 40)) as pilot:
@@ -145,17 +156,25 @@ def queryset_returning(items):
 
 def test_live_find_message_checks_the_hint_folder_first():
     item = SimpleNamespace(id="new-id", parent_folder_id=SimpleNamespace(id="archive"))
-    hint = SimpleNamespace(id="archive", children=[], filter=MagicMock(return_value=queryset_returning([item])))
+    hint = SimpleNamespace(
+        id="archive", children=[], filter=MagicMock(return_value=queryset_returning([item]))
+    )
     root = SimpleNamespace(id="root", children=[hint])
     client = MailClient(SimpleNamespace(msg_folder_root=root))
-    assert client.find_message("<x@y>", hint_folder_id="archive") == MovedMessage("archive", "new-id")
+    assert client.find_message("<x@y>", hint_folder_id="archive") == MovedMessage(
+        "archive", "new-id"
+    )
     hint.filter.assert_called_once_with(message_id="<x@y>")
 
 
 def test_live_find_message_searches_all_mail_folders_in_one_request(monkeypatch):
     item = SimpleNamespace(id="new-id", parent_folder_id=SimpleNamespace(id="projects"))
-    inbox = SimpleNamespace(id="inbox", folder_class="IPF.Note", children=[],
-                            filter=MagicMock(return_value=queryset_returning([])))
+    inbox = SimpleNamespace(
+        id="inbox",
+        folder_class="IPF.Note",
+        children=[],
+        filter=MagicMock(return_value=queryset_returning([])),
+    )
     projects = SimpleNamespace(id="projects", folder_class="IPF.Note", children=[])
     calendar = SimpleNamespace(id="cal", folder_class="IPF.Appointment", children=[])
     inbox.children = [projects]
@@ -172,6 +191,8 @@ def test_live_find_message_searches_all_mail_folders_in_one_request(monkeypatch)
 
     monkeypatch.setattr("exchangelib.folders.FolderCollection", FakeCollection)
     client = MailClient(SimpleNamespace(msg_folder_root=root))
-    assert client.find_message("<x@y>", hint_folder_id="inbox") == MovedMessage("projects", "new-id")
+    assert client.find_message("<x@y>", hint_folder_id="inbox") == MovedMessage(
+        "projects", "new-id"
+    )
     assert sorted(seen["folders"]) == ["inbox", "projects"]  # mail folders only, calendar skipped
     assert seen["filter"] == {"message_id": "<x@y>"}

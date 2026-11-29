@@ -1,4 +1,5 @@
 """`ewstui export`: a mail folder copied to text files + index.json."""
+
 from __future__ import annotations
 
 import json
@@ -11,7 +12,11 @@ from ewstui.__main__ import main
 from ewstui.demo_backend import DemoMailClient
 from ewstui.ews_client import FolderSummary
 
-SOURCE = {"mailbox": "you@corp.example", "folder_path": "Projects/0 - Proposals/SBEP", "folder_id": "sbep"}
+SOURCE = {
+    "mailbox": "you@corp.example",
+    "folder_path": "Projects/0 - Proposals/SBEP",
+    "folder_id": "sbep",
+}
 BY = {"tool": "ewstui", "version": "test"}
 
 
@@ -39,7 +44,9 @@ def index(out) -> dict:
 
 
 def test_folder_paths_are_found_case_insensitively():
-    path, folder = export.find_folder(proposal_client().list_folders(), "/projects/0 - proposals/sbep/")
+    path, folder = export.find_folder(
+        proposal_client().list_folders(), "/projects/0 - proposals/sbep/"
+    )
     assert (path, folder.id) == ("Projects/0 - Proposals/SBEP", "sbep")
 
 
@@ -58,7 +65,11 @@ def test_exports_emails_index_and_attachments(tmp_path):
     assert idx["counts"]["exported"] == 2
     budget = next(r for r in idx["emails"] if r["subject"] == "Q3 budget review")
     assert budget["message_id"] == "<m1@demo.corp.example>"
-    assert (budget["ews_item_id"], budget["ews_folder_id"], budget["changekey"]) == ("m1", "sbep", "c1")
+    assert (budget["ews_item_id"], budget["ews_folder_id"], budget["changekey"]) == (
+        "m1",
+        "sbep",
+        "c1",
+    )
     assert budget["from"] == {"name": "Finance Team", "address": "finance@corp.example"}
     assert budget["source_folder"] == "SBEP" and budget["present"] is True
 
@@ -66,7 +77,9 @@ def test_exports_emails_index_and_attachments(tmp_path):
     assert text.startswith("Subject: Q3 budget review\nFrom: Finance Team <finance@corp.example>\n")
     assert "Message-ID: <m1@demo.corp.example>" in text and "This is a demo message body." in text
     [attachment] = budget["attachments"]
-    assert attachment.startswith("attachments/") and (tmp_path / attachment).read_bytes().startswith(b"PK")
+    assert attachment.startswith("attachments/") and (
+        tmp_path / attachment
+    ).read_bytes().startswith(b"PK")
 
 
 def test_second_run_skips_everything_and_keeps_first_synced(tmp_path):
@@ -115,7 +128,9 @@ def test_another_folder_is_refused_in_the_same_directory(tmp_path):
     run(client, tmp_path)
     inbox = export.find_folder(client.list_folders(), "Inbox")[1]
     with pytest.raises(export.ExportError, match="another --out directory"):
-        export.export_folder(client, inbox, tmp_path, source=SOURCE | {"folder_id": "inbox"}, exported_by=BY)
+        export.export_folder(
+            client, inbox, tmp_path, source=SOURCE | {"folder_id": "inbox"}, exported_by=BY
+        )
 
 
 def test_command_line_export_and_update(tmp_path, capsys):
@@ -142,14 +157,18 @@ MESSAGES_SOURCE = {"mailbox": "you@corp.example", "kind": "messages"}
 
 
 def run_messages(client, out, ids, **kwargs):
-    return export.export_messages(client, ids, out, source=MESSAGES_SOURCE, exported_by=BY, **kwargs)
+    return export.export_messages(
+        client, ids, out, source=MESSAGES_SOURCE, exported_by=BY, **kwargs
+    )
 
 
 def test_single_message_is_exported_with_its_attachment(tmp_path):
     stats = run_messages(DemoMailClient(), tmp_path, ["<m1@demo.corp.example>"])
     assert (stats.folder_total, stats.new, stats.attachments) == (1, 1, 1)
     idx = index(tmp_path)
-    assert idx["source"]["kind"] == "messages" and idx["source"]["message_ids"] == ["<m1@demo.corp.example>"]
+    assert idx["source"]["kind"] == "messages" and idx["source"]["message_ids"] == [
+        "<m1@demo.corp.example>"
+    ]
     [record] = idx["emails"]
     assert (record["subject"], record["source_folder"]) == ("Q3 budget review", "Inbox")
     assert (tmp_path / record["file"]).read_text().startswith("Subject: Q3 budget review\n")
@@ -167,7 +186,10 @@ def test_messages_from_several_runs_accumulate_without_duplicates(tmp_path):
     run_messages(client, tmp_path, ["<m1@demo.corp.example>"])
     stats = run_messages(client, tmp_path, ["<s2@demo.corp.example>", "<m1@demo.corp.example>"])
     assert (stats.new, stats.unchanged, stats.exported) == (1, 1, 2)
-    assert index(tmp_path)["source"]["message_ids"] == ["<m1@demo.corp.example>", "<s2@demo.corp.example>"]
+    assert index(tmp_path)["source"]["message_ids"] == [
+        "<m1@demo.corp.example>",
+        "<s2@demo.corp.example>",
+    ]
 
 
 def test_unknown_message_id_fails(tmp_path):
@@ -185,7 +207,20 @@ def test_folder_and_message_exports_dont_mix(tmp_path):
 def test_command_line_message_export_and_update(tmp_path, capsys):
     out = tmp_path / "emails"
     common = ["--demo", "--config", str(tmp_path / "config.toml")]
-    assert main(["export", "--message", "<m2@demo.corp.example>", "--thread", "--out", str(out), *common]) == 0
+    assert (
+        main(
+            [
+                "export",
+                "--message",
+                "<m2@demo.corp.example>",
+                "--thread",
+                "--out",
+                str(out),
+                *common,
+            ]
+        )
+        == 0
+    )
     assert "2 new" in capsys.readouterr().out
     assert index(out)["source"]["thread"] is True
 
@@ -232,6 +267,16 @@ def test_command_line_progress_goes_to_stderr_when_not_a_terminal(tmp_path, caps
 def test_command_line_rejects_folder_with_message(tmp_path):
     common = ["--demo", "--config", str(tmp_path / "config.toml")]
     with pytest.raises(SystemExit):
-        main(["export", "Inbox", "--message", "<m1@demo.corp.example>", "--out", str(tmp_path / "x"), *common])
+        main(
+            [
+                "export",
+                "Inbox",
+                "--message",
+                "<m1@demo.corp.example>",
+                "--out",
+                str(tmp_path / "x"),
+                *common,
+            ]
+        )
     with pytest.raises(SystemExit):
         main(["export", "Inbox", "--thread", "--out", str(tmp_path / "x"), *common])

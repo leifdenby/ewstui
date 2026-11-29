@@ -1,4 +1,5 @@
 """Room grid: / to find and add rooms not in your list, r to refresh."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, time
@@ -12,7 +13,7 @@ from exchangelib.errors import ErrorNameResolutionNoResults
 from ewstui import config_file
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
-from ewstui.demo_backend import DEMO_ROOMS, DemoCalendarClient, DemoMailClient
+from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
 from ewstui.ews_client import BusySlot, CalendarClient, Room, RoomAvailability, RoomMatch, RoomsDay
 from ewstui.room_grid import BUSY, FREE, FindRoomScreen, RoomGrid, RoomSearchScreen
 
@@ -40,7 +41,9 @@ class Fetch:
             day=day,
             work_hours=(time(8), time(17)),
             rooms=[
-                RoomAvailability(room=r, free=not self.busy.get(r.email), busy=list(self.busy.get(r.email, [])))
+                RoomAvailability(
+                    room=r, free=not self.busy.get(r.email), busy=list(self.busy.get(r.email, []))
+                )
                 for r in rooms
             ],
         )
@@ -65,7 +68,11 @@ async def open_grid(app, pilot, fetch, rooms, **kw) -> FindRoomScreen:
 
 
 def status(screen) -> str:
-    return str(screen.query_one("#room-status" if isinstance(screen, FindRoomScreen) else "#search-status").render())
+    return str(
+        screen.query_one(
+            "#room-status" if isinstance(screen, FindRoomScreen) else "#search-status"
+        ).render()
+    )
 
 
 # -- r: refresh ----------------------------------------------------------------
@@ -80,7 +87,9 @@ async def test_r_refetches_the_day_and_keeps_the_cursor(tmp_path):
         grid.move_cursor(row=1, column=column_14)
         assert grid.get_row_at(1)[column_14] is FREE
 
-        fetch.busy[STORMEN.email] = [BusySlot(at(14), at(15), "Busy", "Leif Denby")]  # someone books it
+        fetch.busy[STORMEN.email] = [
+            BusySlot(at(14), at(15), "Busy", "Leif Denby")
+        ]  # someone books it
         await pilot.press("r")
         await settle(app, pilot)
 
@@ -94,7 +103,12 @@ async def test_r_drops_every_cached_day(tmp_path):
     app, fetch = make_app(tmp_path), Fetch()
     async with app.run_test(size=(160, 40)) as pilot:
         await open_grid(app, pilot, fetch, [HAVGUS])
-        for key in ("]", "[", "r", "]"):  # tomorrow, back (cached), refresh, tomorrow again (refetched)
+        for key in (
+            "]",
+            "[",
+            "r",
+            "]",
+        ):  # tomorrow, back (cached), refresh, tomorrow again (refetched)
             await pilot.press(key)
             await settle(app, pilot)
         assert len(fetch.calls) == 4
@@ -124,9 +138,16 @@ async def search_for(app, pilot, text):
 
 async def test_search_adds_room_to_grid_and_reports_it(tmp_path):
     app, fetch, added = make_app(tmp_path), Fetch(), []
-    search = Search([RoomMatch(AQUARIUM, "room list"), RoomMatch(Room("Aqua Person", "ap@corp.example"), "directory")])
+    search = Search(
+        [
+            RoomMatch(AQUARIUM, "room list"),
+            RoomMatch(Room("Aqua Person", "ap@corp.example"), "directory"),
+        ]
+    )
     async with app.run_test(size=(160, 40)) as pilot:
-        screen = await open_grid(app, pilot, fetch, [HAVGUS], search=search, on_room_added=added.append)
+        screen = await open_grid(
+            app, pilot, fetch, [HAVGUS], search=search, on_room_added=added.append
+        )
         await search_for(app, pilot, "aqua")
         labels = [str(item.query_one("Label").render()) for item in app.screen.query("ListItem")]
         assert labels == [
@@ -147,7 +168,9 @@ async def test_picking_a_listed_room_just_moves_to_it(tmp_path):
     app, fetch, added = make_app(tmp_path), Fetch(), []
     search = Search([RoomMatch(STORMEN, "room list")])
     async with app.run_test(size=(160, 40)) as pilot:
-        screen = await open_grid(app, pilot, fetch, [HAVGUS, STORMEN], search=search, on_room_added=added.append)
+        screen = await open_grid(
+            app, pilot, fetch, [HAVGUS, STORMEN], search=search, on_room_added=added.append
+        )
         await search_for(app, pilot, "storm")
         assert "(already in your list)" in str(app.screen.query_one("ListItem Label").render())
         await pilot.press("enter")
@@ -159,7 +182,9 @@ async def test_picking_a_listed_room_just_moves_to_it(tmp_path):
 async def test_search_with_no_hits_and_escape(tmp_path):
     app, fetch, added = make_app(tmp_path), Fetch(), []
     async with app.run_test(size=(160, 40)) as pilot:
-        screen = await open_grid(app, pilot, fetch, [HAVGUS], search=Search([]), on_room_added=added.append)
+        screen = await open_grid(
+            app, pilot, fetch, [HAVGUS], search=Search([]), on_room_added=added.append
+        )
         await search_for(app, pilot, "zzz")
         assert "No rooms matching 'zzz'" in status(app.screen)
         await pilot.press("escape")
@@ -198,7 +223,8 @@ def live_client(room_lists=(), rooms_by_list=None, resolved=(), roomlist_error=N
     else:
         protocol.get_roomlists.return_value = [SimpleNamespace(email_address=e) for e in room_lists]
     protocol.get_rooms.side_effect = lambda email: [
-        SimpleNamespace(name=r.name, email_address=r.email) for r in (rooms_by_list or {}).get(email, [])
+        SimpleNamespace(name=r.name, email_address=r.email)
+        for r in (rooms_by_list or {}).get(email, [])
     ]
     protocol.resolve_names.return_value = list(resolved)
     account = SimpleNamespace(protocol=protocol)
@@ -212,7 +238,9 @@ def test_live_search_room_lists_first_then_directory_deduplicated():
         room_lists=["kefm@corp.example"],
         rooms_by_list={"kefm@corp.example": [HAVGUS, STORMEN]},
         resolved=[
-            SimpleNamespace(name="Havgus (8 pers)", email_address="HAVGUS@corp.example"),  # same room, other case
+            SimpleNamespace(
+                name="Havgus (8 pers)", email_address="HAVGUS@corp.example"
+            ),  # same room, other case
             SimpleNamespace(name="Havgus Hansen", email_address="hh@corp.example"),
             ErrorNameResolutionNoResults("none"),  # EWS returns errors inline
         ],
@@ -222,7 +250,10 @@ def test_live_search_room_lists_first_then_directory_deduplicated():
         RoomMatch(HAVGUS, "room list"),
         RoomMatch(Room("Havgus Hansen", "hh@corp.example"), "directory"),
     ]
-    assert protocol.resolve_names.call_args.kwargs == {"names": ["havgus"], "search_scope": "ActiveDirectory"}
+    assert protocol.resolve_names.call_args.kwargs == {
+        "names": ["havgus"],
+        "search_scope": "ActiveDirectory",
+    }
     client.search_rooms("storm")
     assert protocol.get_roomlists.call_count == 1  # room lists fetched once per session
 
@@ -243,8 +274,10 @@ def test_live_search_without_room_lists_uses_directory():
     ("existing", "expected"),
     [
         ("", {"Havgus (8 pers)": "havgus@corp.example"}),
-        ('[accounts.work.rooms]\n"Stormen" = "stormen@corp.example"\n',
-         {"Stormen": "stormen@corp.example", "Havgus (8 pers)": "havgus@corp.example"}),
+        (
+            '[accounts.work.rooms]\n"Stormen" = "stormen@corp.example"\n',
+            {"Stormen": "stormen@corp.example", "Havgus (8 pers)": "havgus@corp.example"},
+        ),
         ('rooms = ["stormen@corp.example"]\n', ["stormen@corp.example", "havgus@corp.example"]),
     ],
     ids=["no-rooms-yet", "table", "list"],
@@ -257,7 +290,9 @@ def test_add_room_keeps_the_files_shape(tmp_path, existing, expected):
     else:
         path.write_text(header + ("\n" + existing if existing else ""))
     assert config_file.add_room(path, "work", HAVGUS) is True
-    assert config_file.add_room(path, "work", Room("Havgus", "HAVGUS@corp.example")) is False  # already there
+    assert (
+        config_file.add_room(path, "work", Room("Havgus", "HAVGUS@corp.example")) is False
+    )  # already there
     data = tomlkit.parse(path.read_text()).unwrap()
     assert data["accounts"]["work"]["rooms"] == expected
     assert "# mine" in path.read_text()
@@ -275,14 +310,18 @@ async def test_found_room_is_saved_to_the_account_end_to_end(tmp_path, monkeypat
     lands in [accounts.work.rooms] and in the running config."""
     path = tmp_path / "config.toml"
     path.write_text('default_account = "work"\n\n[accounts.work]\nemail = "me@corp.example"\n')
-    cfg = config_from_args(["--config", str(path), "--demo", "--priority-file", str(tmp_path / "p.todo.txt")])
+    cfg = config_from_args(
+        ["--config", str(path), "--demo", "--priority-file", str(tmp_path / "p.todo.txt")]
+    )
     app = EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
     async with app.run_test(size=(160, 40)) as pilot:
         await pilot.press("3", "f")
         await settle(app, pilot)
         await search_for(app, pilot, "havgus")
         labels = [str(item.query_one("Label").render()) for item in app.screen.query("ListItem")]
-        assert labels[0].startswith("Havgus (8 pers)") and "directory" in labels[1]  # room, then a person
+        assert (
+            labels[0].startswith("Havgus (8 pers)") and "directory" in labels[1]
+        )  # room, then a person
         await pilot.press("enter")
         await settle(app, pilot)
         assert [r.email for r in app.config.rooms] == ["havgus@corp.example"]

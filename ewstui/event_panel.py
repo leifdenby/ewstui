@@ -9,6 +9,7 @@ upcoming date the text mentions (all of them are marked in the calendar;
 one (otherwise all day). Below, your calendar that day, as on invites.
 Ctrl+S creates the event (in your calendar only, no invitations).
 """
+
 from __future__ import annotations
 
 import re
@@ -31,10 +32,14 @@ _PREFIXES = re.compile(rf"^\s*(?:{_REPLY_PREFIXES}|save[\s-]+the[\s-]+date\s*[:!
 
 
 def event_subject(email_subject: str) -> str:
-    """"Fwd: SAVE THE DATE: Autumn workshop" -> "Autumn workshop" (and a
+    """ "Fwd: SAVE THE DATE: Autumn workshop" -> "Autumn workshop" (and a
     bare "Re: Save the date" -> "Save the date")."""
     cleaned = _PREFIXES.sub("", email_subject).strip(" -–—:!")
-    return cleaned or re.sub(rf"^\s*(?:{_REPLY_PREFIXES})+", "", email_subject, flags=re.I).strip() or email_subject.strip()
+    return (
+        cleaned
+        or re.sub(rf"^\s*(?:{_REPLY_PREFIXES})+", "", email_subject, flags=re.I).strip()
+        or email_subject.strip()
+    )
 
 
 def parse_time(text: str) -> time | None:
@@ -145,19 +150,36 @@ class EventFromEmailPanel(Vertical):
     def compose(self) -> ComposeResult:
         self.border_title = "New event from this email"
         self.border_subtitle = "Ctrl+S create · Ctrl+T in Teams · Esc close"
-        yield self._titled(Input(value=event_subject(self.detail.subject), placeholder="Title", id="ev-subject"), "title")
+        yield self._titled(
+            Input(value=event_subject(self.detail.subject), placeholder="Title", id="ev-subject"),
+            "title",
+        )
         with Horizontal(id="ev-when"):
-            yield DatePicker(value=self._start_day, marked=self.found, today=self.today, anchor=self._anchor, id="ev-date")
+            yield DatePicker(
+                value=self._start_day,
+                marked=self.found,
+                today=self.today,
+                anchor=self._anchor,
+                id="ev-date",
+            )
             with Vertical(id="ev-date-side"):
-                yield self._titled(Input(placeholder="fri, +3d, 14 oct", id="ev-date-text"), "type a date")
-                yield Label("h/l j/k move · [ ] month\nv select days · t today" + ("\nn next date" if self.found else ""),
-                            id="ev-keys", markup=False)
+                yield self._titled(
+                    Input(placeholder="fri, +3d, 14 oct", id="ev-date-text"), "type a date"
+                )
+                yield Label(
+                    "h/l j/k move · [ ] month\nv select days · t today"
+                    + ("\nn next date" if self.found else ""),
+                    id="ev-keys",
+                    markup=False,
+                )
         yield Label(self._found_text(), id="ev-found", markup=False)
         with Horizontal(id="ev-times"):
             start, end = self._times or (time(9), time(10))
             yield self._titled(Input(value=f"{start:%H:%M}", id="ev-start"), "start")
             yield self._titled(Input(value=f"{end:%H:%M}", id="ev-end"), "end")
-            yield Checkbox("All day", value=self._times is None or self._anchor is not None, id="ev-allday")
+            yield Checkbox(
+                "All day", value=self._times is None or self._anchor is not None, id="ev-allday"
+            )
         yield self._titled(Input(placeholder="optional", id="ev-location"), "location")
         yield Static(id="ev-day")
 
@@ -169,7 +191,9 @@ class EventFromEmailPanel(Vertical):
     def _found_text(self) -> str:
         if not self.found:
             return "No dates found in the email."
-        days = ", ".join(f"{d:%a %d %b}" for d in self.found[:4]) + (" …" if len(self.found) > 4 else "")
+        days = ", ".join(f"{d:%a %d %b}" for d in self.found[:4]) + (
+            " …" if len(self.found) > 4 else ""
+        )
         return f"In the email: {days}"
 
     def on_mount(self) -> None:
@@ -227,9 +251,15 @@ class EventFromEmailPanel(Vertical):
         first, last = self.query_one(DatePicker).days
         start = values["start"] if values else datetime.combine(first, time(9))
         end = values["end"] if values else start + timedelta(hours=1)
-        info = MeetingInfo(kind="invite", start=start, end=end, is_all_day=bool(values and values["is_all_day"]))
-        lines = availability_lines(info, self._events.get(first), self.query_one("#ev-day").size.width or 50,
-                                   colors=self.app.theme_variables)
+        info = MeetingInfo(
+            kind="invite", start=start, end=end, is_all_day=bool(values and values["is_all_day"])
+        )
+        lines = availability_lines(
+            info,
+            self._events.get(first),
+            self.query_one("#ev-day").size.width or 50,
+            colors=self.app.theme_variables,
+        )
         if first == last:
             title = f"{first:%A %d %B %Y}"
         else:  # your calendar is shown for the first day
@@ -243,12 +273,18 @@ class EventFromEmailPanel(Vertical):
     def values(self) -> dict:
         """The event as entered; ValueError (with what's wrong) if it can't be made."""
         first, last = self.query_one(DatePicker).days  # several days if selected with v
-        subject = self.query_one("#ev-subject", Input).value.strip() or event_subject(self.detail.subject)
+        subject = self.query_one("#ev-subject", Input).value.strip() or event_subject(
+            self.detail.subject
+        )
         location = self.query_one("#ev-location", Input).value.strip()
         if self.query_one("#ev-allday", Checkbox).value:
-            return {"subject": subject, "start": datetime.combine(first, time.min),
-                    "end": datetime.combine(last + timedelta(days=1), time.min),
-                    "location": location, "is_all_day": True}
+            return {
+                "subject": subject,
+                "start": datetime.combine(first, time.min),
+                "end": datetime.combine(last + timedelta(days=1), time.min),
+                "location": location,
+                "is_all_day": True,
+            }
         start_t = parse_time(self.query_one("#ev-start", Input).value)
         end_t = parse_time(self.query_one("#ev-end", Input).value)
         if start_t is None or end_t is None:
@@ -257,7 +293,13 @@ class EventFromEmailPanel(Vertical):
         start, end = datetime.combine(first, start_t), datetime.combine(last, end_t)
         if end <= start:
             raise ValueError("the end must be after the start")
-        return {"subject": subject, "start": start, "end": end, "location": location, "is_all_day": False}
+        return {
+            "subject": subject,
+            "start": start,
+            "end": end,
+            "location": location,
+            "is_all_day": False,
+        }
 
     def action_create(self, teams: bool = False) -> None:
         try:

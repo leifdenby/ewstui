@@ -1,5 +1,6 @@
 """Surviving idle periods: keepalive sockets, idle-session replacement,
 one retry for reads, and a slow server not freezing the UI."""
+
 from __future__ import annotations
 
 import socket
@@ -7,10 +8,10 @@ import threading
 from types import SimpleNamespace
 
 import pytest
+from conftest import fake_protocol
 from exchangelib.errors import ErrorTimeoutExpired, UnauthorizedError
 from exchangelib.protocol import BaseProtocol
 
-from conftest import fake_protocol
 from ewstui import auth, connection
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
@@ -30,10 +31,15 @@ def test_keepalive_socket_options():
     assert (socket.IPPROTO_TCP, idle_opt, connection.KEEPALIVE_IDLE) in opts
 
 
-@pytest.mark.parametrize("adapter_cls", [connection.KeepAliveHTTPAdapter, connection.KeepAliveNoVerifyHTTPAdapter])
+@pytest.mark.parametrize(
+    "adapter_cls", [connection.KeepAliveHTTPAdapter, connection.KeepAliveNoVerifyHTTPAdapter]
+)
 def test_adapters_open_keepalive_sockets(adapter_cls):
     adapter = adapter_cls()
-    assert adapter.poolmanager.connection_pool_kw["socket_options"] == connection.keepalive_socket_options()
+    assert (
+        adapter.poolmanager.connection_pool_kw["socket_options"]
+        == connection.keepalive_socket_options()
+    )
 
 
 def test_keepalive_sockets_really_get_the_option():
@@ -44,7 +50,9 @@ def test_keepalive_sockets_really_get_the_option():
     server.listen(1)
     port = server.getsockname()[1]
     try:
-        pool = connection.KeepAliveHTTPAdapter().poolmanager.connection_from_url(f"http://127.0.0.1:{port}")
+        pool = connection.KeepAliveHTTPAdapter().poolmanager.connection_from_url(
+            f"http://127.0.0.1:{port}"
+        )
         conn = pool._new_conn()  # noqa: SLF001
         conn.connect()
         assert conn.sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) != 0
@@ -54,13 +62,16 @@ def test_keepalive_sockets_really_get_the_option():
 
 
 @pytest.mark.parametrize(
-    ("verify", "expected"), [(True, connection.KeepAliveHTTPAdapter), (False, connection.KeepAliveNoVerifyHTTPAdapter)]
+    ("verify", "expected"),
+    [(True, connection.KeepAliveHTTPAdapter), (False, connection.KeepAliveNoVerifyHTTPAdapter)],
 )
 def test_get_account_installs_adapter_and_hardens(monkeypatch, verify, expected):
     monkeypatch.setattr(BaseProtocol, "HTTP_ADAPTER_CLS", BaseProtocol.HTTP_ADAPTER_CLS)
     account = SimpleNamespace(protocol=fake_protocol())
     monkeypatch.setattr(auth, "_get_account", lambda cfg: account)
-    cfg = config_from_args(["--email", "me@x.test", "--auth", "ntlm", *([] if verify else ["--no-verify-ssl"])])
+    cfg = config_from_args(
+        ["--email", "me@x.test", "--auth", "ntlm", *([] if verify else ["--no-verify-ssl"])]
+    )
     assert auth.get_account(cfg) is account
     assert BaseProtocol.HTTP_ADAPTER_CLS is expected
     assert account.protocol.TIMEOUT == connection.REQUEST_TIMEOUT
@@ -158,7 +169,14 @@ def test_read_gives_up_after_one_retry_and_ignores_other_errors():
 
 def test_only_read_methods_retry():
     reads = {"list_folders", "list_messages", "get_message", "list_attachments", "save_attachment"}
-    writes = {"send_mail", "reply", "move_message", "delete_message", "archive_message", "mark_read"}
+    writes = {
+        "send_mail",
+        "reply",
+        "move_message",
+        "delete_message",
+        "archive_message",
+        "mark_read",
+    }
     assert all(hasattr(getattr(MailClient, m), "__wrapped__") for m in reads)
     assert not any(hasattr(getattr(MailClient, m), "__wrapped__") for m in writes)
     assert hasattr(CalendarClient.rooms_day, "__wrapped__")
@@ -262,8 +280,12 @@ async def test_toggle_read_uses_the_list_and_keeps_the_cursor(tmp_path, monkeypa
 
         calls = []
         monkeypatch.setattr(app.mail_client, "mark_read", mark_read)
-        monkeypatch.setattr(app.mail_client, "get_message", lambda *a: calls.append(a) or _timeout())
-        monkeypatch.setattr(app, "_load_preview", lambda *a: None)  # the reload's preview fetch isn't the toggle's
+        monkeypatch.setattr(
+            app.mail_client, "get_message", lambda *a: calls.append(a) or _timeout()
+        )
+        monkeypatch.setattr(
+            app, "_load_preview", lambda *a: None
+        )  # the reload's preview fetch isn't the toggle's
         await pilot.press("space")
         await pilot.pause()
         assert calls == []  # read state came from the list

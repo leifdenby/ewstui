@@ -1,4 +1,5 @@
 """In-memory message cache and prefetching of the next messages."""
+
 from __future__ import annotations
 
 import dataclasses

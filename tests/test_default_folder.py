@@ -20,7 +20,9 @@ class LiveShapedMailClient(DemoMailClient):
         super().__init__()
         self.inbox_resolves = inbox_resolves
         self._folders = [
-            FolderSummary(id="root", name="Top of Information Store", total_count=0, unread_count=0, depth=0),
+            FolderSummary(
+                id="root", name="Top of Information Store", total_count=0, unread_count=0, depth=0
+            ),
             FolderSummary(id="sent", name="Sendt post", total_count=2, unread_count=0, depth=1),
             FolderSummary(id="inbox", name="Indbakke", total_count=4, unread_count=2, depth=1),
         ]
@@ -33,7 +35,9 @@ class LiveShapedMailClient(DemoMailClient):
 
 
 def make_app(tmp_path, mail) -> EwstuiApp:
-    cfg = config_from_args(["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "priorities.todo.txt")])
+    cfg = config_from_args(
+        ["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "priorities.todo.txt")]
+    )
     return EwstuiApp(mail, DemoCalendarClient(), cfg)
 
 
@@ -46,7 +50,9 @@ async def test_opens_inbox_not_top_of_information_store(tmp_path):
         assert app.query_one("#messages", MessageTable).row_count == 4
 
 
-@pytest.mark.parametrize("mail", [LiveShapedMailClient(inbox_resolves=False)], ids=["inbox-lookup-fails"])
+@pytest.mark.parametrize(
+    "mail", [LiveShapedMailClient(inbox_resolves=False)], ids=["inbox-lookup-fails"]
+)
 async def test_falls_back_to_first_folder(tmp_path, mail):
     app = make_app(tmp_path, mail)
     async with app.run_test() as pilot:

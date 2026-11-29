@@ -13,7 +13,6 @@ from ewstui.ews_client import MailClient, MessageDetail
 from ewstui.screens import ComposeScreen
 from ewstui.widgets.folder_list import FolderList
 from ewstui.widgets.message_table import MessageTable
-from ewstui.widgets.preview import PreviewPane
 
 
 class CountingMail(DemoMailClient):
@@ -41,8 +40,13 @@ class CountingMail(DemoMailClient):
         self._messages["inbox"].insert(
             0,
             MessageDetail(
-                id=msg_id, changekey="c", subject=subject, sender="new@corp.example",
-                received=datetime.now(), is_read=False, has_attachments=False,
+                id=msg_id,
+                changekey="c",
+                subject=subject,
+                sender="new@corp.example",
+                received=datetime.now(),
+                is_read=False,
+                has_attachments=False,
             ),
         )
 
@@ -53,7 +57,9 @@ def mail() -> CountingMail:
 
 
 def make_app(tmp_path, mail, *extra) -> EwstuiApp:
-    cfg = config_from_args(["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "p.todo.txt"), *extra])
+    cfg = config_from_args(
+        ["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "p.todo.txt"), *extra]
+    )
     return EwstuiApp(mail, DemoCalendarClient(), cfg)
 
 
@@ -99,7 +105,10 @@ async def test_unread_counts_update_in_folder_pane(app, mail):
         await pilot.pause()
         mail.deliver("new1", "Fresh news")
         await refresh(pilot, app)
-        labels = [str(item.query_one("Label").render()) for item in app.query_one("#folders", FolderList).children]
+        labels = [
+            str(item.query_one("Label").render())
+            for item in app.query_one("#folders", FolderList).children
+        ]
         assert "Inbox (3)" in labels
 
 
@@ -150,7 +159,9 @@ async def test_refresh_is_skipped_while_composing(app, mail):
         assert isinstance(app.screen, ComposeScreen)
         await pilot.press("escape")
         await pilot.pause()
-        assert app.query_one("#messages", MessageTable).row_count == 4  # unchanged until next refresh
+        assert (
+            app.query_one("#messages", MessageTable).row_count == 4
+        )  # unchanged until next refresh
 
 
 async def test_failures_notify_once_for_auto_refresh(app, mail, notices):
@@ -190,7 +201,13 @@ async def test_refresh_interval_timer(tmp_path, mail, monkeypatch, interval, tim
     app = make_app(tmp_path, mail, "--refresh-interval", interval)
     created = []
     original = EwstuiApp.set_interval
-    monkeypatch.setattr(EwstuiApp, "set_interval", lambda self, secs, cb, **kw: (created.append((secs, cb)), original(self, secs, cb, **kw))[1])
+    monkeypatch.setattr(
+        EwstuiApp,
+        "set_interval",
+        lambda self, secs, cb, **kw: (created.append((secs, cb)), original(self, secs, cb, **kw))[
+            1
+        ],
+    )
     async with app.run_test() as pilot:
         await pilot.pause()
     ours = [c for c in created if c[1] == app._background_refresh]
@@ -201,7 +218,9 @@ async def test_refresh_interval_timer(tmp_path, mail, monkeypatch, interval, tim
 
 
 def test_live_list_folders_clears_exchangelib_folder_cache():
-    root_folder = SimpleNamespace(id="r", name="Top of Information Store", total_count=0, unread_count=0, children=[])
+    root_folder = SimpleNamespace(
+        id="r", name="Top of Information Store", total_count=0, unread_count=0, children=[]
+    )
     account = SimpleNamespace(root=MagicMock(), msg_folder_root=root_folder)
     MailClient(account).list_folders()
     account.root.clear_cache.assert_called_once()

@@ -5,6 +5,7 @@ of half-hour cells) and the pieces the respond popup (`i`) reuses.
 All pure functions over MeetingInfo / EventSummary, so they're easy to
 test; the calendar lookup itself happens in the app.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -34,8 +35,12 @@ def conflicts(events: list[EventSummary], info: MeetingInfo) -> list[EventSummar
         return []
     return sorted(
         (
-            e for e in events
-            if not e.is_all_day and e.id != info.calendar_item_id and e.start < info.end and e.end > info.start
+            e
+            for e in events
+            if not e.is_all_day
+            and e.id != info.calendar_item_id
+            and e.start < info.end
+            and e.end > info.start
         ),
         key=lambda e: e.start,
     )
@@ -44,16 +49,22 @@ def conflicts(events: list[EventSummary], info: MeetingInfo) -> list[EventSummar
 def _duration(start: datetime, end: datetime) -> str:
     minutes = int((end - start).total_seconds() // 60)
     hours, minutes = divmod(minutes, 60)
-    return " ".join(part for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "") if part)
+    return " ".join(
+        part
+        for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "")
+        if part
+    )
 
 
 def when_text(info: MeetingInfo) -> str:
-    """"Tue 29 Sep 2026 10:00–11:00 (1 h)", or "… all day"."""
+    """ "Tue 29 Sep 2026 10:00–11:00 (1 h)", or "… all day"."""
     if info.start is None:
         return "(no time given)"
     if info.is_all_day:
         last = (info.end - timedelta(days=1)) if info.end else info.start
-        days = f"{info.start:%a %d %b %Y}" + (f" – {last:%a %d %b}" if last.date() > info.start.date() else "")
+        days = f"{info.start:%a %d %b %Y}" + (
+            f" – {last:%a %d %b}" if last.date() > info.start.date() else ""
+        )
         return f"{days}, all day"
     end = info.end or info.start
     end_text = f"{end:%H:%M}" if end.date() == info.start.date() else f"{end:%a %d %b %H:%M}"
@@ -85,7 +96,9 @@ def parse_new_time(text: str, info: MeetingInfo, today: date) -> tuple[datetime,
     return start, start + length
 
 
-def strip_hours(info: MeetingInfo, hours: tuple[time, time] = DEFAULT_WORK_HOURS) -> tuple[time, time]:
+def strip_hours(
+    info: MeetingInfo, hours: tuple[time, time] = DEFAULT_WORK_HOURS
+) -> tuple[time, time]:
     """Your working day, widened to whole hours around the meeting."""
     start, end = hours
     if info.start and info.start.time() < start:
@@ -96,8 +109,13 @@ def strip_hours(info: MeetingInfo, hours: tuple[time, time] = DEFAULT_WORK_HOURS
     return start, end
 
 
-def day_strip(events: list[EventSummary], info: MeetingInfo, width: int,
-              hours: tuple[time, time] = DEFAULT_WORK_HOURS, colors: dict | None = None) -> list[Content]:
+def day_strip(
+    events: list[EventSummary],
+    info: MeetingInfo,
+    width: int,
+    hours: tuple[time, time] = DEFAULT_WORK_HOURS,
+    colors: dict | None = None,
+) -> list[Content]:
     """Two lines: hour labels, then one cell per half hour of the day —
     · free, █ busy, ▒ the meeting, × the meeting clashing with something."""
     c = {**COLORS, **(colors or {})}
@@ -129,15 +147,22 @@ def _label(text: str, c: dict) -> Content:
     return Content.from_markup(f"[{c['tux-dim']}]$label[/]", label=f"{text:<{LABEL_WIDTH}}")
 
 
-def availability_lines(info: MeetingInfo, events: list[EventSummary] | None, width: int,
-                       hours: tuple[time, time] = DEFAULT_WORK_HOURS, colors: dict | None = None) -> list[Content]:
-    """"Clash" (what it overlaps in your calendar) and the day strip, or a
+def availability_lines(
+    info: MeetingInfo,
+    events: list[EventSummary] | None,
+    width: int,
+    hours: tuple[time, time] = DEFAULT_WORK_HOURS,
+    colors: dict | None = None,
+) -> list[Content]:
+    """ "Clash" (what it overlaps in your calendar) and the day strip, or a
     "checking your calendar…" line while `events` is still None."""
     c = {**COLORS, **(colors or {})}
     if info.start is None:
         return []
     if events is None:
-        return [_label("Clash", c) + Content.from_markup(f"[{c['tux-dim']}]checking your calendar…[/]")]
+        return [
+            _label("Clash", c) + Content.from_markup(f"[{c['tux-dim']}]checking your calendar…[/]")
+        ]
     clashing = conflicts(events, info)
     if clashing:
         text = ", ".join(f"{e.subject} {e.start:%H:%M}–{e.end:%H:%M}" for e in clashing)
@@ -154,24 +179,35 @@ def availability_lines(info: MeetingInfo, events: list[EventSummary] | None, wid
 def response_line(info: MeetingInfo, colors: dict | None = None) -> Content:
     c = {**COLORS, **(colors or {})}
     if info.kind == "cancellation":
-        hint = "i removes it from your calendar" if info.calendar_item_id else "already gone from your calendar"
-        return _label("You", c) + Content.from_markup(f"[b {c['error']}]Cancelled[/] [{c['tux-dim']}]· $h[/]", h=hint)
+        hint = (
+            "i removes it from your calendar"
+            if info.calendar_item_id
+            else "already gone from your calendar"
+        )
+        return _label("You", c) + Content.from_markup(
+            f"[b {c['error']}]Cancelled[/] [{c['tux-dim']}]· $h[/]", h=hint
+        )
     text, role = RESPONSES.get(info.my_response, ("Not answered yet", "accent"))
     line = _label("You", c) + Content.from_markup(f"[b {c[role]}]$t[/]", t=text)
     if info.my_response != "Organizer":
         line += Content.from_markup(f" [{c['tux-dim']}]· i to respond[/]")
     if info.is_out_of_date:
-        line += Content.from_markup(f"  [{c['warning']}](out of date: there's a newer version of this invite)[/]")
+        line += Content.from_markup(
+            f"  [{c['warning']}](out of date: there's a newer version of this invite)[/]"
+        )
     return line
 
 
-def render_invite_card(info: MeetingInfo, events: list[EventSummary] | None, width: int,
-                       colors: dict | None = None) -> Content:
+def render_invite_card(
+    info: MeetingInfo, events: list[EventSummary] | None, width: int, colors: dict | None = None
+) -> Content:
     """The block between an invite's header and its text: When, Where,
     You (your response), then your availability; ends with a rule."""
     c = {**COLORS, **(colors or {})}
     lines = []
-    if info.start is not None:  # a cancellation of a meeting that's no longer in your calendar has none
+    if (
+        info.start is not None
+    ):  # a cancellation of a meeting that's no longer in your calendar has none
         when = when_text(info) + (" · recurring" if info.is_recurring else "")
         lines.append(_label("When", c) + Content.from_markup(f"[b {c['foreground']}]$w[/]", w=when))
     if info.location:

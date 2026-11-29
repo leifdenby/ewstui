@@ -4,11 +4,11 @@ import getpass
 from types import SimpleNamespace
 
 import pytest
+from conftest import fake_protocol
 from exchangelib.errors import UnauthorizedError
 
 from ewstui import __main__ as entry
 from ewstui import auth, keychain
-from conftest import fake_protocol
 
 URL = "https://mail.example.test/EWS/Exchange.asmx"
 USER = "PROD\\jdoe"
@@ -29,7 +29,9 @@ class Recorder:
         reject = self.reject
 
         class FakeAccount:
-            protocol = fake_protocol(credentials=SimpleNamespace(username=username, password=self.passwords[-1]))
+            protocol = fake_protocol(
+                credentials=SimpleNamespace(username=username, password=self.passwords[-1])
+            )
 
             @property
             def inbox(self):
@@ -111,8 +113,9 @@ def test_cancelled_touch_id_falls_back_to_prompt(login, typed, answer, memory_ke
     assert login.passwords == ["typed-instead"]
 
 
-def test_cancelled_touch_id_without_a_terminal_fails_clearly(login, typed, answer, memory_keyring, touch_id,
-                                                            monkeypatch, capsys):
+def test_cancelled_touch_id_without_a_terminal_fails_clearly(
+    login, typed, answer, memory_keyring, touch_id, monkeypatch, capsys
+):
     memory_keyring.items[KEY] = "s3cret"
     touch_id.allow = False
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)  # e.g. ewstui export run from a script
@@ -136,7 +139,9 @@ def test_rejected_stored_password_is_removed(login, typed, answer, memory_keyrin
     assert "rejected and has been removed" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(("offered", "kept"), [(["NTLM", "Negotiate"], True), (["Basic", "NTLM"], False)])
+@pytest.mark.parametrize(
+    ("offered", "kept"), [(["NTLM", "Negotiate"], True), (["Basic", "NTLM"], False)]
+)
 def test_stored_password_kept_if_server_does_not_offer_the_method(
     login, typed, answer, memory_keyring, monkeypatch, capsys, offered, kept
 ):

@@ -6,6 +6,7 @@ with a secret reference (`password_op_ref = "op://Vault/Item/password"`).
 `op` handles unlocking (desktop-app integration / biometrics, or an
 `op signin` session); stdin stays attached so its prompts still work.
 """
+
 from __future__ import annotations
 
 import logging

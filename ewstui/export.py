@@ -17,6 +17,7 @@ find_message, find_conversation, find_in_conversations), so the
 demo backend stands in for tests. Re-running adds what's new and rewrites
 what changed (by change key); emails already exported stay as they are.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -83,7 +84,12 @@ class ProgressPrinter:
             return
         prefix = f"{self.label}: " if self.label else ""
         if self.tty:
-            print(f"\r{prefix}{done}/{total} emails", end="" if done < total else "\n", file=self.stream, flush=True)
+            print(
+                f"\r{prefix}{done}/{total} emails",
+                end="" if done < total else "\n",
+                file=self.stream,
+                flush=True,
+            )
             return
         if done == 0:
             line = f"{prefix}{total} emails"
@@ -96,17 +102,19 @@ class ProgressPrinter:
 
 @dataclass
 class Stats:
-    folder_total: int = 0   # emails in the folder now
-    exported: int = 0       # records in index.json still in the folder (or Sent Items)
+    folder_total: int = 0  # emails in the folder now
+    exported: int = 0  # records in index.json still in the folder (or Sent Items)
     new: int = 0
-    updated: int = 0        # changed on the server since the last run, rewritten
+    updated: int = 0  # changed on the server since the last run, rewritten
     unchanged: int = 0
-    from_sent: int = 0      # your replies from Sent Items (--with-sent)
+    from_sent: int = 0  # your replies from Sent Items (--with-sent)
     attachments: int = 0
     skipped_embedded: int = 0  # forwarded emails etc. attached as items, not files
 
 
-def folder_paths(folders: list[FolderSummary], include_hidden: bool = True) -> dict[str, FolderSummary]:
+def folder_paths(
+    folders: list[FolderSummary], include_hidden: bool = True
+) -> dict[str, FolderSummary]:
     """Map each folder's path to the folder.
 
     Parameters
@@ -125,8 +133,8 @@ def folder_paths(folders: list[FolderSummary], include_hidden: bool = True) -> d
     """
     out, stack, hidden = {}, [], []
     for f in folders:
-        del stack[f.depth:]
-        del hidden[f.depth:]
+        del stack[f.depth :]
+        del hidden[f.depth :]
         parent_hidden = hidden[-1] if hidden else False
         stack.append(f.name)
         hidden.append(f.hidden_by_default or parent_hidden)
@@ -135,7 +143,9 @@ def folder_paths(folders: list[FolderSummary], include_hidden: bool = True) -> d
     return out
 
 
-def folder_records(folders: list[FolderSummary], include_hidden: bool = False, text: str | None = None) -> list[dict]:
+def folder_records(
+    folders: list[FolderSummary], include_hidden: bool = False, text: str | None = None
+) -> list[dict]:
     """List folders for ``ewstui folders``.
 
     Parameters
@@ -155,8 +165,14 @@ def folder_records(folders: list[FolderSummary], include_hidden: bool = False, t
     """
     wanted = (text or "").casefold()
     return [
-        {"path": path, "name": f.name, "depth": f.depth, "total": f.total_count, "unread": f.unread_count,
-         "hidden": f.hidden_by_default}
+        {
+            "path": path,
+            "name": f.name,
+            "depth": f.depth,
+            "total": f.total_count,
+            "unread": f.unread_count,
+            "hidden": f.hidden_by_default,
+        }
         for path, f in folder_paths(folders, include_hidden=include_hidden).items()
         if wanted in path.casefold()
     ]
@@ -189,7 +205,7 @@ def subtree(folders: list[FolderSummary], path: str) -> list[tuple[str, str, Fol
         if p == top:
             out.append((p, "", f))
         elif p.startswith(top + "/"):
-            out.append((p, p[len(top) + 1:], f))
+            out.append((p, p[len(top) + 1 :], f))
     return out
 
 
@@ -296,8 +312,14 @@ def message_text(detail: MessageDetail, attachments: list[str]) -> str:
     return "\n".join(lines) + "\n\n" + (detail.body_text or "").rstrip() + "\n"
 
 
-def email_record(summary: MessageSummary, detail: MessageDetail, folder_id: str, source_folder: str,
-                 file: str, attachments: list[str]) -> dict:
+def email_record(
+    summary: MessageSummary,
+    detail: MessageDetail,
+    folder_id: str,
+    source_folder: str,
+    file: str,
+    attachments: list[str],
+) -> dict:
     def person(address):
         return {"name": detail.names.get(address), "address": address}
 
@@ -355,7 +377,9 @@ def describe_source(source: dict) -> str:
         E.g. ``'Projects/SBEP' in you@corp.example`` or ``3 selected emails in you@corp.example``.
     """
     if source.get("kind") == "messages":
-        what = f"{len(source.get('message_ids', []))} selected emails" + (" (+ threads)" if source.get("thread") else "")
+        what = f"{len(source.get('message_ids', []))} selected emails" + (
+            " (+ threads)" if source.get("thread") else ""
+        )
     elif source.get("kind") == "tree":
         what = f"the folder tree {source.get('folder_path')!r}"
     elif source.get("kind") == "search":
@@ -406,7 +430,9 @@ def git_commit() -> str | None:
     try:
         out = subprocess.run(
             ["git", "-C", str(Path(__file__).resolve().parent), "describe", "--always", "--dirty"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -415,8 +441,9 @@ def git_commit() -> str | None:
     return out.stdout.strip() or None
 
 
-def _save_attachments(client, folder_id: str, summary: MessageSummary, out_dir: Path, stem: str,
-                      stats: Stats) -> list[str]:
+def _save_attachments(
+    client, folder_id: str, summary: MessageSummary, out_dir: Path, stem: str, stats: Stats
+) -> list[str]:
     """Download the email's file attachments (an existing copy of the same
     name is kept, not downloaded again). Paths relative to `out_dir`."""
     dest = out_dir / "attachments" / stem
@@ -432,7 +459,9 @@ def _save_attachments(client, folder_id: str, summary: MessageSummary, out_dir: 
     return saved
 
 
-def _sent_replies(client, folder_messages: list[MessageSummary]) -> tuple[str, list[MessageSummary]]:
+def _sent_replies(
+    client, folder_messages: list[MessageSummary]
+) -> tuple[str, list[MessageSummary]]:
     """Find your replies in Sent Items to a folder's conversations.
 
     Matched on conversation id, going back to SENT_LOOKBACK before the
@@ -479,14 +508,23 @@ def _prepare_export(out_dir: Path, source: dict) -> tuple[dict | None, dict[str,
     existing = load_index(out_dir)
     check_source(existing, source, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    records = {r["message_id"] or f"ews:{r['ews_item_id']}": r for r in (existing or {}).get("emails", [])}
+    records = {
+        r["message_id"] or f"ews:{r['ews_item_id']}": r for r in (existing or {}).get("emails", [])
+    }
     for r in records.values():
         r["present"] = False  # until seen in this run
     return existing, records
 
 
-def _export_items(client, todo: list[tuple[MessageSummary, str, str]], out_dir: Path, records: dict[str, dict],
-                  stats: Stats, attachments: bool, progress) -> None:
+def _export_items(
+    client,
+    todo: list[tuple[MessageSummary, str, str]],
+    out_dir: Path,
+    records: dict[str, dict],
+    stats: Stats,
+    attachments: bool,
+    progress,
+) -> None:
     """Write each email (and its attachments) unless it's unchanged since the last run.
 
     Parameters
@@ -521,9 +559,13 @@ def _export_items(client, todo: list[tuple[MessageSummary, str, str]], out_dir: 
             file = previous["file"] if previous else filename(detail)
             saved = []
             if attachments and summary.has_attachments:
-                saved = _save_attachments(client, folder_id, summary, out_dir, Path(file).stem, stats)
+                saved = _save_attachments(
+                    client, folder_id, summary, out_dir, Path(file).stem, stats
+                )
             (out_dir / file).write_text(message_text(detail, saved), encoding="utf-8")
-            records[message_key(detail)] = email_record(summary, detail, folder_id, folder_name, file, saved)
+            records[message_key(detail)] = email_record(
+                summary, detail, folder_id, folder_name, file, saved
+            )
             if previous:
                 stats.updated += 1
             else:
@@ -532,8 +574,17 @@ def _export_items(client, todo: list[tuple[MessageSummary, str, str]], out_dir: 
             progress(done, len(todo))
 
 
-def _write_export_index(out_dir: Path, existing: dict | None, records: dict[str, dict], stats: Stats, *,
-                        source: dict, exported_by: dict, description: str, now: datetime | None) -> None:
+def _write_export_index(
+    out_dir: Path,
+    existing: dict | None,
+    records: dict[str, dict],
+    stats: Stats,
+    *,
+    source: dict,
+    exported_by: dict,
+    description: str,
+    now: datetime | None,
+) -> None:
     """Fill in the totals in `stats` and write index.json.
 
     Parameters
@@ -556,20 +607,35 @@ def _write_export_index(out_dir: Path, existing: dict | None, records: dict[str,
     stats.attachments = sum(len(r["attachments"]) for r in records.values() if r["present"])
     stats.exported = sum(1 for r in records.values() if r["present"])
     synced = _iso(now or datetime.now().astimezone())
-    write_index(out_dir, {
-        "format": FORMAT,
-        "description": description,
-        "source": source,
-        "exported_by": exported_by,
-        "first_synced": (existing or {}).get("first_synced") or synced,
-        "last_synced": synced,
-        "counts": {k: v for k, v in asdict(stats).items() if k not in ("new", "updated", "unchanged")},
-        "emails": sorted(records.values(), key=lambda r: r["date"] or "", reverse=True),
-    })
+    write_index(
+        out_dir,
+        {
+            "format": FORMAT,
+            "description": description,
+            "source": source,
+            "exported_by": exported_by,
+            "first_synced": (existing or {}).get("first_synced") or synced,
+            "last_synced": synced,
+            "counts": {
+                k: v for k, v in asdict(stats).items() if k not in ("new", "updated", "unchanged")
+            },
+            "emails": sorted(records.values(), key=lambda r: r["date"] or "", reverse=True),
+        },
+    )
 
 
-def export_folder(client, folder: FolderSummary, out_dir: Path, *, source: dict, exported_by: dict,
-                  with_sent: bool = False, attachments: bool = True, now=None, progress=None) -> Stats:
+def export_folder(
+    client,
+    folder: FolderSummary,
+    out_dir: Path,
+    *,
+    source: dict,
+    exported_by: dict,
+    with_sent: bool = False,
+    attachments: bool = True,
+    now=None,
+    progress=None,
+) -> Stats:
     """Export `folder` into `out_dir` (see the module docstring); returns
     what happened. `source` and `exported_by` go into index.json as they
     are; `progress(done, total)` is called after each email."""
@@ -587,7 +653,13 @@ def export_folder(client, folder: FolderSummary, out_dir: Path, *, source: dict,
 
     _export_items(client, todo, out_dir, records, stats, attachments, progress)
     _write_export_index(
-        out_dir, existing, records, stats, source=source, exported_by=exported_by, now=now,
+        out_dir,
+        existing,
+        records,
+        stats,
+        source=source,
+        exported_by=exported_by,
+        now=now,
         description=(
             f"Copy of the Exchange folder {source.get('folder_path')!r} in {source.get('mailbox')}, made with "
             "`ewstui export`. A read-only snapshot: changes here don't reach Exchange. Emails no longer in the "
@@ -653,9 +725,20 @@ def _stored_subfolders(old_source: dict | None, run: list[str] | None) -> list[s
     return list(dict.fromkeys([*old, *run]))
 
 
-def export_tree(client, path: str, out_dir: Path, *, source: dict, exported_by: dict, with_sent: bool = False,
-                attachments: bool = True, subfolders: list[str] | None = None, now=None, progress=None,
-                on_folder=None) -> tuple[list[dict], Stats]:
+def export_tree(
+    client,
+    path: str,
+    out_dir: Path,
+    *,
+    source: dict,
+    exported_by: dict,
+    with_sent: bool = False,
+    attachments: bool = True,
+    subfolders: list[str] | None = None,
+    now=None,
+    progress=None,
+    on_folder=None,
+) -> tuple[list[dict], Stats]:
     """Export a folder and every folder under it, each into its own subdirectory.
 
     Each folder holding emails (or exported before) goes to
@@ -707,16 +790,24 @@ def export_tree(client, path: str, out_dir: Path, *, source: dict, exported_by: 
     folders = client.list_folders()
     tree = subtree(folders, path)
     top_path, _, top = tree[0]
-    source = {**source, "kind": "tree", "folder_path": top_path, "folder_id": top.id, "with_sent": with_sent,
-              "attachments": attachments}
+    source = {
+        **source,
+        "kind": "tree",
+        "folder_path": top_path,
+        "folder_id": top.id,
+        "with_sent": with_sent,
+        "attachments": attachments,
+    }
     existing = load_index(out_dir)
     check_source(existing, source, out_dir)
     if subfolders:
         relative = {rel.casefold() for _, rel, _ in tree if rel}
         unknown = [s for s in subfolders if _norm_rel(s) not in relative]
         if unknown:
-            raise ExportError(f"no subfolder {unknown[0]!r} under {top_path!r}. "
-                              f"List them with: ewstui folders --filter {top_path!r}")
+            raise ExportError(
+                f"no subfolder {unknown[0]!r} under {top_path!r}. "
+                f"List them with: ewstui folders --filter {top_path!r}"
+            )
         tree = [t for t in tree if t[1] and _in_subfolders(t[1], subfolders)]
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -737,24 +828,59 @@ def export_tree(client, path: str, out_dir: Path, *, source: dict, exported_by: 
         used[sub] = folder.id
         if hasattr(progress, "label"):
             progress.label = full
-        sub_source = {k: v for k, v in source.items() if k != "kind"} | {"folder_path": full, "folder_id": folder.id}
-        stats = export_folder(client, folder, out_dir / sub, source=sub_source, exported_by=exported_by,
-                              with_sent=with_sent, attachments=attachments, now=now, progress=progress)
+        sub_source = {k: v for k, v in source.items() if k != "kind"} | {
+            "folder_path": full,
+            "folder_id": folder.id,
+        }
+        stats = export_folder(
+            client,
+            folder,
+            out_dir / sub,
+            source=sub_source,
+            exported_by=exported_by,
+            with_sent=with_sent,
+            attachments=attachments,
+            now=now,
+            progress=progress,
+        )
         _add_stats(total, stats)
-        entry = {"path": full, "dir": sub, "folder_id": folder.id, "present": True,
-                 "counts": {k: getattr(stats, k) for k in ("folder_total", "from_sent", "exported", "attachments")}}
+        entry = {
+            "path": full,
+            "dir": sub,
+            "folder_id": folder.id,
+            "present": True,
+            "counts": {
+                k: getattr(stats, k)
+                for k in ("folder_total", "from_sent", "exported", "attachments")
+            },
+        }
         entries.append(entry)
         if on_folder:
             on_folder(entry, stats)
 
     on_server = {f.id for _, _, f in subtree(folders, top_path)}
-    _write_tree_index(out_dir, entries, on_server, source=source, subfolders=subfolders,
-                      exported_by=exported_by, now=now)
+    _write_tree_index(
+        out_dir,
+        entries,
+        on_server,
+        source=source,
+        subfolders=subfolders,
+        exported_by=exported_by,
+        now=now,
+    )
     return entries, total
 
 
-def _write_tree_index(out_dir: Path, entries: list[dict], on_server: set[str], *, source: dict,
-                      subfolders: list[str] | None, exported_by: dict, now: datetime | None) -> None:
+def _write_tree_index(
+    out_dir: Path,
+    entries: list[dict],
+    on_server: set[str],
+    *,
+    source: dict,
+    subfolders: list[str] | None,
+    exported_by: dict,
+    now: datetime | None,
+) -> None:
     """Write a tree export's index.json, merged with the one on disk.
 
     The index is read again just before writing, so runs restricted to
@@ -785,30 +911,41 @@ def _write_tree_index(out_dir: Path, entries: list[dict], on_server: set[str], *
         if f["folder_id"] not in on_server:
             f["present"] = False
     folders.update({e["folder_id"]: e for e in entries})
-    source = {**source, "subfolders": _stored_subfolders((existing or {}).get("source"), subfolders)}
+    source = {
+        **source,
+        "subfolders": _stored_subfolders((existing or {}).get("source"), subfolders),
+    }
     present = [f for f in folders.values() if f["present"]]
     synced = _iso(now or datetime.now().astimezone())
-    write_index(out_dir, {
-        "format": FORMAT,
-        "description": (
-            f"Copy of the Exchange folder {source['folder_path']!r} and the folders under it in "
-            f"{source.get('mailbox')}, made with `ewstui export --recursive`. Each folder is a separate export "
-            "in the subdirectory named in `folders` (with its own index.json); the top folder's own emails are "
-            f"in {TREE_TOP}/. A read-only snapshot. Refresh all with: ewstui export --update <this directory>"
-        ),
-        "source": source,
-        "exported_by": exported_by,
-        "first_synced": (existing or {}).get("first_synced") or synced,
-        "last_synced": synced,
-        "counts": {
-            "folders": len(present),
-            **{k: sum(f["counts"][k] for f in present) for k in ("folder_total", "from_sent", "exported", "attachments")},
+    write_index(
+        out_dir,
+        {
+            "format": FORMAT,
+            "description": (
+                f"Copy of the Exchange folder {source['folder_path']!r} and the folders under it in "
+                f"{source.get('mailbox')}, made with `ewstui export --recursive`. Each folder is a separate export "
+                "in the subdirectory named in `folders` (with its own index.json); the top folder's own emails are "
+                f"in {TREE_TOP}/. A read-only snapshot. Refresh all with: ewstui export --update <this directory>"
+            ),
+            "source": source,
+            "exported_by": exported_by,
+            "first_synced": (existing or {}).get("first_synced") or synced,
+            "last_synced": synced,
+            "counts": {
+                "folders": len(present),
+                **{
+                    k: sum(f["counts"][k] for f in present)
+                    for k in ("folder_total", "from_sent", "exported", "attachments")
+                },
+            },
+            "folders": sorted(folders.values(), key=lambda f: f["path"].casefold()),
         },
-        "folders": sorted(folders.values(), key=lambda f: f["path"].casefold()),
-    })
+    )
 
 
-def search_todo(client, hits: list[MessageSummary], thread: bool = False) -> list[tuple[MessageSummary, str, str]]:
+def search_todo(
+    client, hits: list[MessageSummary], thread: bool = False
+) -> list[tuple[MessageSummary, str, str]]:
     """Turn search hits into the emails to export, optionally with their threads.
 
     Parameters
@@ -839,9 +976,21 @@ def search_todo(client, hits: list[MessageSummary], thread: bool = False) -> lis
     return [(m, m.folder_id, names.get(m.folder_id, "?")) for m in found.values()]
 
 
-def export_search(client, out_dir: Path, *, source: dict, exported_by: dict, queries: list[str],
-                  folders: list[str], limit: int, thread: bool = False, exclude_subject: list[str] | None = None,
-                  attachments: bool = True, now=None, progress=None) -> tuple[int, Stats]:
+def export_search(
+    client,
+    out_dir: Path,
+    *,
+    source: dict,
+    exported_by: dict,
+    queries: list[str],
+    folders: list[str],
+    limit: int,
+    thread: bool = False,
+    exclude_subject: list[str] | None = None,
+    attachments: bool = True,
+    now=None,
+    progress=None,
+) -> tuple[int, Stats]:
     """Export the emails a search finds (optionally with their threads).
 
     The search is recorded in index.json (``source.kind: "search"``), so
@@ -894,16 +1043,31 @@ def export_search(client, out_dir: Path, *, source: dict, exported_by: dict, que
     out_dir = Path(out_dir)
     source = {**source, "kind": "search"}
     before = load_index(out_dir)
-    was_present = {r["message_id"] or f"ews:{r['ews_item_id']}": r["present"] for r in (before or {}).get("emails", [])}
+    was_present = {
+        r["message_id"] or f"ews:{r['ews_item_id']}": r["present"]
+        for r in (before or {}).get("emails", [])
+    }
     existing, records = _prepare_export(out_dir, source)
     old = (existing or {}).get("source", {})
     queries = list(dict.fromkeys([*old.get("queries", []), *queries]))
     exclude_subject = list(exclude_subject or [])
-    source = {**source, "queries": queries, "folders": list(folders), "limit": limit, "thread": thread,
-              "exclude_subject": exclude_subject, "attachments": attachments}
+    source = {
+        **source,
+        "queries": queries,
+        "folders": list(folders),
+        "limit": limit,
+        "thread": thread,
+        "exclude_subject": exclude_subject,
+        "attachments": attachments,
+    }
 
-    hits = cli_search.search_queries(client, queries, cli_search.resolve_search_folders(client, folders),
-                                     limit=limit, exclude_subject=exclude_subject)
+    hits = cli_search.search_queries(
+        client,
+        queries,
+        cli_search.resolve_search_folders(client, folders),
+        limit=limit,
+        exclude_subject=exclude_subject,
+    )
     todo = search_todo(client, hits, thread=thread)
     stats = Stats(folder_total=len(todo))
     _export_items(client, todo, out_dir, records, stats, attachments, progress)
@@ -911,7 +1075,13 @@ def export_search(client, out_dir: Path, *, source: dict, exported_by: dict, que
         if not r["present"] and was_present.get(key):
             r["present"] = True  # found by an earlier run: kept as it was
     _write_export_index(
-        out_dir, existing, records, stats, source=source, exported_by=exported_by, now=now,
+        out_dir,
+        existing,
+        records,
+        stats,
+        source=source,
+        exported_by=exported_by,
+        now=now,
         description=(
             f"Copy of the emails found by searching {source.get('mailbox')} for {queries!r}"
             f"{' and their threads' if thread else ''} (source), made with `ewstui search --export`. A read-only "
@@ -922,7 +1092,9 @@ def export_search(client, out_dir: Path, *, source: dict, exported_by: dict, que
     return len(hits), stats
 
 
-def find_messages(client, message_ids: list[str], thread: bool = False) -> list[tuple[MessageSummary, str, str]]:
+def find_messages(
+    client, message_ids: list[str], thread: bool = False
+) -> list[tuple[MessageSummary, str, str]]:
     """Look up emails by Internet Message-ID, optionally with their whole threads.
 
     Parameters
@@ -962,8 +1134,18 @@ def find_messages(client, message_ids: list[str], thread: bool = False) -> list[
     return list(found.values())
 
 
-def export_messages(client, message_ids: list[str], out_dir: Path, *, source: dict, exported_by: dict,
-                    thread: bool = False, attachments: bool = True, now=None, progress=None) -> Stats:
+def export_messages(
+    client,
+    message_ids: list[str],
+    out_dir: Path,
+    *,
+    source: dict,
+    exported_by: dict,
+    thread: bool = False,
+    attachments: bool = True,
+    now=None,
+    progress=None,
+) -> Stats:
     """Export selected emails (optionally with their threads) into `out_dir`.
 
     Re-running into the same directory adds the new Message-IDs to the
@@ -1015,7 +1197,13 @@ def export_messages(client, message_ids: list[str], out_dir: Path, *, source: di
     stats.folder_total = len(todo)
     _export_items(client, todo, out_dir, records, stats, attachments, progress)
     _write_export_index(
-        out_dir, existing, records, stats, source=source, exported_by=exported_by, now=now,
+        out_dir,
+        existing,
+        records,
+        stats,
+        source=source,
+        exported_by=exported_by,
+        now=now,
         description=(
             f"Copy of selected emails{' and their threads' if thread else ''} in {source.get('mailbox')} "
             "(source.message_ids), made with `ewstui export --message`. A read-only snapshot: changes here don't "

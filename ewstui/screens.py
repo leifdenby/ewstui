@@ -10,13 +10,12 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
 from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Label, Static, TextArea
+from textual.widgets import Input, Label, Static, TextArea
 
 from . import keymap
 from .ews_client import EventSummary, Room, RoomAvailability
 from .recipients import format_person, merge_people, parse_recipients
 from .widgets.vim_text_area import INSERT, NORMAL, VimTextArea
-
 
 DAY_START_HOUR = 9  # a new event on an empty day starts here
 
@@ -87,8 +86,14 @@ class RecipientsArea(VimTextArea):
             super().__init__()
 
     def __init__(self, text: str = "", placeholder: str = "", **kwargs) -> None:
-        super().__init__(text, soft_wrap=False, show_line_numbers=False, tab_behavior="focus",
-                         placeholder=placeholder, **kwargs)
+        super().__init__(
+            text,
+            soft_wrap=False,
+            show_line_numbers=False,
+            tab_behavior="focus",
+            placeholder=placeholder,
+            **kwargs,
+        )
 
     def read_current_line(self) -> tuple[int, str]:
         """The cursor's line, stripped.
@@ -288,8 +293,18 @@ class ComposeScreen(ModalScreen[dict | None]):
     }
     """
 
-    def __init__(self, to: str = "", subject: str = "", body: str = "", context: str = "", unsaved: bool = False,
-                 fetch_events=None, cc: str = "", title: str | None = None, quoted: str = "") -> None:
+    def __init__(
+        self,
+        to: str = "",
+        subject: str = "",
+        body: str = "",
+        context: str = "",
+        unsaved: bool = False,
+        fetch_events=None,
+        cc: str = "",
+        title: str | None = None,
+        quoted: str = "",
+    ) -> None:
         super().__init__()
         self.title_text = title or ("Reply" if context else "New email")
         self._to = to
@@ -356,7 +371,9 @@ class ComposeScreen(ModalScreen[dict | None]):
                 try:
                     server = self.find_people(lookup)
                 except Exception as e:  # noqa: BLE001
-                    self.app.call_from_thread(self.app.notify, f"Directory lookup failed: {e}", severity="warning")
+                    self.app.call_from_thread(
+                        self.app.notify, f"Directory lookup failed: {e}", severity="warning"
+                    )
                     if not local:
                         return
             people = merge_people(local, server)
@@ -366,8 +383,14 @@ class ComposeScreen(ModalScreen[dict | None]):
         self.app.notify(f"Looking up “{query}”…", timeout=2)
         self.run_worker(work, thread=True, group="compose-lookup")
 
-    def _looked_up(self, area: RecipientsArea, row: int, query: str, people: list[tuple[str, str]],
-                   in_directory: set[str] | None = None) -> None:
+    def _looked_up(
+        self,
+        area: RecipientsArea,
+        row: int,
+        query: str,
+        people: list[tuple[str, str]],
+        in_directory: set[str] | None = None,
+    ) -> None:
         """Fill the line in with the one match, or offer several to pick from.
 
         Parameters
@@ -389,7 +412,11 @@ class ComposeScreen(ModalScreen[dict | None]):
         None
         """
         if not people:
-            where = "your contacts or the directory" if self.find_contacts is not None else "the directory"
+            where = (
+                "your contacts or the directory"
+                if self.find_contacts is not None
+                else "the directory"
+            )
             self.app.notify(f"Nobody in {where} matches “{query}”", severity="warning")
             return
         in_directory = in_directory or set()
@@ -442,8 +469,13 @@ class ComposeScreen(ModalScreen[dict | None]):
                 if address.casefold() not in self._in_contacts:
                     found = self.find_contacts(address)
                     self._in_contacts[address.casefold()] = any(
-                        e.casefold() == address.casefold() for _, e in found)
-        todo = [a for a in addresses if a.casefold() not in self._known] if self.find_people is not None else []
+                        e.casefold() == address.casefold() for _, e in found
+                    )
+        todo = (
+            [a for a in addresses if a.casefold() not in self._known]
+            if self.find_people is not None
+            else []
+        )
         self._show_check(area, addresses, checking=bool(todo))
         if not todo:
             return
@@ -454,7 +486,9 @@ class ComposeScreen(ModalScreen[dict | None]):
                     found = self.find_people(address)
                 except Exception:  # noqa: BLE001 - unknown, then
                     found = []
-                self._known[address.casefold()] = any(e.casefold() == address.casefold() for _, e in found)
+                self._known[address.casefold()] = any(
+                    e.casefold() == address.casefold() for _, e in found
+                )
             self.app.call_from_thread(self._show_check, area, addresses, False)
 
         self.run_worker(work, thread=True, group=f"compose-check-{area.id}")
@@ -467,9 +501,16 @@ class ComposeScreen(ModalScreen[dict | None]):
             line.update("")
             return
         known = [a for a in addresses if self._known.get(a.casefold())]
-        mine = [a for a in addresses if not self._known.get(a.casefold()) and self._in_contacts.get(a.casefold())]
-        unknown = [a for a in addresses
-                   if self._known.get(a.casefold()) is False and not self._in_contacts.get(a.casefold())]
+        mine = [
+            a
+            for a in addresses
+            if not self._known.get(a.casefold()) and self._in_contacts.get(a.casefold())
+        ]
+        unknown = [
+            a
+            for a in addresses
+            if self._known.get(a.casefold()) is False and not self._in_contacts.get(a.casefold())
+        ]
         parts: list[tuple[str, str]] = []
         if known:
             parts.append((f"✓ {len(known)} in the directory", "green"))
@@ -489,23 +530,35 @@ class ComposeScreen(ModalScreen[dict | None]):
         from .widgets.week_calendar import WeekCalendar
 
         if isinstance(self.focused, WeekCalendar):
-            return ("h/l day · j/k week · Space pick day · v select days · Enter free times into the email · "
-                    "Ctrl+B/F weeks · Esc/Ctrl+O back to writing")
+            return (
+                "h/l day · j/k week · Space pick day · v select days · Enter free times into the email · "
+                "Ctrl+B/F weeks · Esc/Ctrl+O back to writing"
+            )
         close = "Ctrl+Q save to Drafts & close"
         if isinstance(self.focused, VimTextArea):
             recipients = isinstance(self.focused, RecipientsArea)
             if self.focused.mode == INSERT:
-                hints = (["Tab look up a name / next field"] if recipients else []) + [
-                    "Ctrl+S send", "Esc normal mode (vim)", close] + ([] if recipients else ["Tab next field"])
+                hints = (
+                    (["Tab look up a name / next field"] if recipients else [])
+                    + ["Ctrl+S send", "Esc normal mode (vim)", close]
+                    + ([] if recipients else ["Tab next field"])
+                )
             elif self.focused.mode == NORMAL:
-                hints = ["Ctrl+S send", ":wq save to Drafts & close · :q! discard", "i/a/o insert · v/V visual · dd yy p u"]
+                hints = [
+                    "Ctrl+S send",
+                    ":wq save to Drafts & close · :q! discard",
+                    "i/a/o insert · v/V visual · dd yy p u",
+                ]
             else:
                 hints = ["move to select · d delete · y yank · c change", "Esc/v back to normal"]
         else:
             hints = ["Ctrl+S send", close, "Tab next field"]
         if self.fetch_events:
-            hints.append("Ctrl+O to the calendar (free times) · Ctrl+B/F weeks" if self.calendar_shown
-                         else "Ctrl+O your calendar")
+            hints.append(
+                "Ctrl+O to the calendar (free times) · Ctrl+B/F weeks"
+                if self.calendar_shown
+                else "Ctrl+O your calendar"
+            )
         return " · ".join(hints)
 
     def _update_hints(self) -> None:
@@ -523,21 +576,31 @@ class ComposeScreen(ModalScreen[dict | None]):
         from .widgets.chrome import HintBar
         from .widgets.week_calendar import WeekCalendar
 
-        yield HintBar("WRITE", "", id="compose-hints")  # the keys, where the status bar is in the other views
+        yield HintBar(
+            "WRITE", "", id="compose-hints"
+        )  # the keys, where the status bar is in the other views
         with Horizontal(id="compose-box"):
             with Vertical(id="compose-fields"):
                 yield Label(self.title_text, id="compose-title")
                 if self.context:
                     yield Label(self.context, id="compose-context", markup=False)
-                yield RecipientsArea(self._to, placeholder="To — one per line (Tab looks a name up)",
-                                     id="compose-to")
+                yield RecipientsArea(
+                    self._to, placeholder="To — one per line (Tab looks a name up)", id="compose-to"
+                )
                 yield Static(id="compose-to-check", classes="recipients-check")
                 yield RecipientsArea(self._cc, placeholder="Cc", id="compose-cc")
                 yield Static(id="compose-cc-check", classes="recipients-check")
-                yield Input(value=self._subject, placeholder="Subject", id="compose-subject", select_on_focus=False)
+                yield Input(
+                    value=self._subject,
+                    placeholder="Subject",
+                    id="compose-subject",
+                    select_on_focus=False,
+                )
                 yield VimTextArea(self._body, id="compose-body")  # vim modes, shown bottom right
                 if self.quoted:
-                    quoted = TextArea(self.quoted, read_only=True, soft_wrap=True, id="compose-quoted")
+                    quoted = TextArea(
+                        self.quoted, read_only=True, soft_wrap=True, id="compose-quoted"
+                    )
                     quoted.border_title = "Goes along below what you write (read-only)"
                     yield quoted
             yield WeekCalendar(id="compose-calendar")
@@ -592,7 +655,9 @@ class ComposeScreen(ModalScreen[dict | None]):
             try:
                 events = self.fetch_events(start, end)
             except Exception as e:  # noqa: BLE001
-                self.app.call_from_thread(self.app.notify, f"Couldn't check your calendar: {e}", severity="error")
+                self.app.call_from_thread(
+                    self.app.notify, f"Couldn't check your calendar: {e}", severity="error"
+                )
                 return
             self.app.call_from_thread(self._insert_into_body, availability_on(events, days))
 
@@ -623,7 +688,9 @@ class ComposeScreen(ModalScreen[dict | None]):
             try:
                 events = self.fetch_events(start, end)
             except Exception as e:  # noqa: BLE001 - writing goes on without it
-                self.app.call_from_thread(self.app.notify, f"Couldn't load your calendar: {e}", severity="warning")
+                self.app.call_from_thread(
+                    self.app.notify, f"Couldn't load your calendar: {e}", severity="warning"
+                )
                 events = []
             self.app.call_from_thread(calendar.set_events, first, events)
 
@@ -638,8 +705,12 @@ class ComposeScreen(ModalScreen[dict | None]):
         }
 
     def _changed(self) -> bool:
-        return self.unsaved or self._fields() != {"to": self._to, "cc": self._cc, "subject": self._subject,
-                                                  "body": self._body}
+        return self.unsaved or self._fields() != {
+            "to": self._to,
+            "cc": self._cc,
+            "subject": self._subject,
+            "body": self._body,
+        }
 
     def action_cancel(self) -> None:
         """Ctrl+Q / :wq: saved to Drafts and closed (nothing written: just closed)."""
@@ -656,7 +727,10 @@ class ComposeScreen(ModalScreen[dict | None]):
             self.action_cancel()
         elif command == "q":
             if self._changed():
-                self.app.notify("Not saved — :wq saves to Drafts and closes, :q! throws it away", severity="warning")
+                self.app.notify(
+                    "Not saved — :wq saves to Drafts and closes, :q! throws it away",
+                    severity="warning",
+                )
             else:
                 self.dismiss(None)
         elif command == "q!":
@@ -673,7 +747,7 @@ FREE_STYLE, BUSY_STYLE, UNSURE_STYLE = "#7aa67a", "#e07a7a", "#d4b06a"
 
 
 def split_addresses(text: str) -> list[str]:
-    """"a@x, b@x; c@x" (or one per line, or "Name <a@x>") -> ["a@x", "b@x", "c@x"]."""
+    """ "a@x, b@x; c@x" (or one per line, or "Name <a@x>") -> ["a@x", "b@x", "c@x"]."""
     return parse_recipients(text)
 
 
@@ -687,8 +761,9 @@ def attendee_line(email: str, status, start: datetime | None = None) -> Text:
     if status == CHECKING:
         return line.append(f"… {email}  ").append("checking…", style="dim")
     if status.error:
-        return line.append(f"? {email}  ", style=UNSURE_STYLE).append("couldn't check — is the address right?",
-                                                                      style="dim")
+        return line.append(f"? {email}  ", style=UNSURE_STYLE).append(
+            "couldn't check — is the address right?", style="dim"
+        )
     if status.free:
         return line.append(f"✓ {email}  ", style=FREE_STYLE).append("free", style=FREE_STYLE)
     slots = []
@@ -696,8 +771,11 @@ def attendee_line(email: str, status, start: datetime | None = None) -> Text:
         when = f"{b.start:%H:%M}–{b.end:%H:%M}"
         if start is not None and b.start.date() != start.date():
             when = f"{b.start:%a} {when}"
-        kind = {"Tentative": "tentative", "OOF": "out of office", "WorkingElsewhere": "working elsewhere"}.get(
-            b.busy_type, "busy")
+        kind = {
+            "Tentative": "tentative",
+            "OOF": "out of office",
+            "WorkingElsewhere": "working elsewhere",
+        }.get(b.busy_type, "busy")
         slots.append(f"{kind} {when}" + (f" ({b.subject})" if b.subject else ""))
     style = UNSURE_STYLE if all(b.busy_type == "Tentative" for b in status.busy) else BUSY_STYLE
     return line.append(f"✗ {email}  ", style=style).append(", ".join(slots), style=style)
@@ -781,13 +859,22 @@ class NewEventScreen(ModalScreen[dict | None]):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(id="event-box"):
-            yield Label(f"{self._title}  (Ctrl+S save · Ctrl+T Teams meeting instead · Esc cancel)", markup=False)
+            yield Label(
+                f"{self._title}  (Ctrl+S save · Ctrl+T Teams meeting instead · Esc cancel)",
+                markup=False,
+            )
             yield Input(placeholder="Subject", id="event-subject")
-            yield Input(value=self._start_default, placeholder="Start (YYYY-MM-DD HH:MM)", id="event-start")
-            yield Input(value=self._end_default, placeholder="End (YYYY-MM-DD HH:MM)", id="event-end")
+            yield Input(
+                value=self._start_default, placeholder="Start (YYYY-MM-DD HH:MM)", id="event-start"
+            )
+            yield Input(
+                value=self._end_default, placeholder="End (YYYY-MM-DD HH:MM)", id="event-end"
+            )
             yield Input(value=self._location_default, placeholder="Location", id="event-location")
-            yield AttendeeInput(placeholder="Attendee address, then Enter to add (Backspace when empty removes the last)",
-                                id="event-attendees")
+            yield AttendeeInput(
+                placeholder="Attendee address, then Enter to add (Backspace when empty removes the last)",
+                id="event-attendees",
+            )
             yield Static(id="event-attendee-list")
             yield TextArea(id="event-notes", placeholder="Notes")
 
@@ -808,7 +895,11 @@ class NewEventScreen(ModalScreen[dict | None]):
         if event.input.id != "event-attendees":
             return
         event.stop()
-        new = [a for a in split_addresses(event.value) if a.casefold() not in {x.casefold() for x in self.attendees}]
+        new = [
+            a
+            for a in split_addresses(event.value)
+            if a.casefold() not in {x.casefold() for x in self.attendees}
+        ]
         event.input.value = ""
         if new:
             self.attendees += new
@@ -836,7 +927,10 @@ class NewEventScreen(ModalScreen[dict | None]):
             try:
                 results = self.free_busy(emails, *times)
             except Exception as e:  # noqa: BLE001 - say so, don't crash
-                results = [RoomAvailability(Room(email, email), free=False, error=str(e)) for email in emails]
+                results = [
+                    RoomAvailability(Room(email, email), free=False, error=str(e))
+                    for email in emails
+                ]
             self.app.call_from_thread(self._checked, times, emails, results)
 
         self.run_worker(work, thread=True, group="event-free-busy")
@@ -854,12 +948,18 @@ class NewEventScreen(ModalScreen[dict | None]):
         box.display = bool(self.attendees)
         times = self._times()
         text = Text("\n").join(
-            attendee_line(email, self._status.get(email) if self.free_busy else None, times[0] if times else None)
+            attendee_line(
+                email,
+                self._status.get(email) if self.free_busy else None,
+                times[0] if times else None,
+            )
             for email in self.attendees
         )
         box.update(text)
         if self.attendees:
-            self.call_after_refresh(box.scroll_visible, animate=False)  # the newest one, on a short terminal
+            self.call_after_refresh(
+                box.scroll_visible, animate=False
+            )  # the newest one, on a short terminal
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -870,8 +970,11 @@ class NewEventScreen(ModalScreen[dict | None]):
             self.app.bell()
             return
         start, end = times
-        typed = [a for a in split_addresses(self.query_one("#event-attendees", Input).value)
-                 if a.casefold() not in {x.casefold() for x in self.attendees}]  # typed but not Enter'd
+        typed = [
+            a
+            for a in split_addresses(self.query_one("#event-attendees", Input).value)
+            if a.casefold() not in {x.casefold() for x in self.attendees}
+        ]  # typed but not Enter'd
         self.dismiss(
             {
                 "subject": self.query_one("#event-subject", Input).value or "(no subject)",
@@ -1008,9 +1111,15 @@ class AskAgentScreen(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="agent-box"):
             yield Label(f"What should the agent do with “{self._subject}”?", markup=False)
-            yield Input(placeholder="e.g. draft a short reply saying I'll look at it on Monday", id="agent-instruction")
-            yield Label(f"Enter: start it in a new tab (in {self._workdir}) · Esc: cancel", id="agent-help",
-                        markup=False)
+            yield Input(
+                placeholder="e.g. draft a short reply saying I'll look at it on Monday",
+                id="agent-instruction",
+            )
+            yield Label(
+                f"Enter: start it in a new tab (in {self._workdir}) · Esc: cancel",
+                id="agent-help",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self.query_one("#agent-instruction", Input).focus()
@@ -1043,7 +1152,9 @@ class AddNoteScreen(ModalScreen[NoteResult | None]):
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
         Binding("ctrl+s", "save", "Save"),
-        Binding("enter", "pick_date", "Put the date in", show=False),  # (in the note field, Enter saves)
+        Binding(
+            "enter", "pick_date", "Put the date in", show=False
+        ),  # (in the note field, Enter saves)
         # Plain arrows (the note is one line, so they're free there); not
         # Ctrl+arrows, which macOS takes for switching Spaces. Not priority
         # bindings, so an open date/duration picker keeps its own arrows.
@@ -1079,8 +1190,13 @@ class AddNoteScreen(ModalScreen[NoteResult | None]):
     }
     """
 
-    def __init__(self, label: str = "Note (Ctrl+S to save, Esc to cancel)", value: str = "",
-                 priority: str | None = None, show_priority: bool = False) -> None:
+    def __init__(
+        self,
+        label: str = "Note (Ctrl+S to save, Esc to cancel)",
+        value: str = "",
+        priority: str | None = None,
+        show_priority: bool = False,
+    ) -> None:
         super().__init__()
         self._label = label
         self._value = value  # an existing note, to edit
@@ -1097,17 +1213,27 @@ class AddNoteScreen(ModalScreen[NoteResult | None]):
             if self.show_priority:
                 yield Static(self._render_priority_row(), id="note-priority")
             # (no select-on-focus: coming back from a picker, typing goes on after what it put in)
-            yield Input(value=self._value, placeholder="Note (due: or t: picks a date, dur: how long)", id="note-text",
-                        select_on_focus=False)
+            yield Input(
+                value=self._value,
+                placeholder="Note (due: or t: picks a date, dur: how long)",
+                id="note-text",
+                select_on_focus=False,
+            )
             with Vertical(id="note-date"):
                 yield DatePicker(id="note-date-picker")
-                yield Label("h/l day · j/k week · [ ] month · t today\nEnter put it in · Esc back to typing",
-                            id="note-date-help", markup=False)
+                yield Label(
+                    "h/l day · j/k week · [ ] month · t today\nEnter put it in · Esc back to typing",
+                    id="note-date-help",
+                    markup=False,
+                )
             with Vertical(id="note-duration"):
                 yield Label("How long will it take?", markup=False)
                 yield DurationPicker(id="note-duration-picker")
-                yield Label("h/l choose · 1-7 or Enter put it in · Esc back to typing",
-                            id="note-duration-help", markup=False)
+                yield Label(
+                    "h/l choose · 1-7 or Enter put it in · Esc back to typing",
+                    id="note-duration-help",
+                    markup=False,
+                )
 
     def on_mount(self) -> None:
         self.query_one("#note-text", Input).focus()
@@ -1185,7 +1311,9 @@ class AddNoteScreen(ModalScreen[NoteResult | None]):
         for level in self._levels:
             text = f" {level or '-'} "
             style = "reverse bold" if level == self.priority else "dim"
-            row += Content.from_markup(f"[{style} @click=screen.pick_priority('{level or ''}')]$t[/] ", t=text)
+            row += Content.from_markup(
+                f"[{style} @click=screen.pick_priority('{level or ''}')]$t[/] ", t=text
+            )
         return row + Content.from_markup("[dim] ↑/↓[/]")
 
     def action_step_priority(self, step: int) -> None:
@@ -1263,11 +1391,15 @@ class InviteResponseScreen(ModalScreen[dict | None]):
             yield Static(id="invite-meeting")
             yield Static(id="invite-choices")
             yield Static(id="invite-send")
-            yield Input(placeholder="Note to send with your response (optional) — n or Tab to type, Enter when done",
-                        id="invite-note")
+            yield Input(
+                placeholder="Note to send with your response (optional) — n or Tab to type, Enter when done",
+                id="invite-note",
+            )
             if self._meeting.allows_new_time:
-                yield Input(placeholder=f"New time to propose with t / d (optional) — p to type; {self.PROPOSE_HELP}",
-                            id="invite-propose")
+                yield Input(
+                    placeholder=f"New time to propose with t / d (optional) — p to type; {self.PROPOSE_HELP}",
+                    id="invite-propose",
+                )
                 yield Static(id="invite-proposal")
 
     def on_mount(self) -> None:
@@ -1291,7 +1423,11 @@ class InviteResponseScreen(ModalScreen[dict | None]):
         if not self.query("#invite-meeting"):  # a resize before the widgets are there
             return
         width = self.query_one("#invite-meeting").size.width or 80
-        label = lambda text: Content.from_markup(f"[{c['tux-dim']}]$t[/]", t=f"{text:<{LABEL_WIDTH}}")  # noqa: E731
+
+        def label(text: str) -> Content:
+            """Format a field's label, dim and padded to the labels' width."""
+            return Content.from_markup(f"[{c['tux-dim']}]$t[/]", t=f"{text:<{LABEL_WIDTH}}")
+
         m = self._meeting
         lines = [label("When") + Content.from_markup("[b]$w[/]", w=when_text(m))]
         if m.location:
@@ -1302,18 +1438,32 @@ class InviteResponseScreen(ModalScreen[dict | None]):
         self.query_one("#invite-meeting", Static).update(Content("\n").join(lines))
         key = lambda k, text: Content.from_markup(f"[b {c['tux-key']}]$k[/] $t   ", k=k, t=text)  # noqa: E731
         self.query_one("#invite-choices", Static).update(
-            key("a", "accept") + key("t", "tentative") + key("d", "decline") + Content.from_markup(f"[{c['tux-dim']}]Esc cancel[/]")
+            key("a", "accept")
+            + key("t", "tentative")
+            + key("d", "decline")
+            + Content.from_markup(f"[{c['tux-dim']}]Esc cancel[/]")
         )
         box = "[x]" if self.send else "[ ]"
         self.query_one("#invite-send", Static).update(
-            Content.from_markup(f"[b {c['tux-key']}]s[/] $box send your response to $who", box=box, who=self._organizer)
-            if self.send else
-            Content.from_markup(f"[b {c['tux-key']}]s[/] $box send your response (off: only your calendar changes)", box=box)
+            Content.from_markup(
+                f"[b {c['tux-key']}]s[/] $box send your response to $who",
+                box=box,
+                who=self._organizer,
+            )
+            if self.send
+            else Content.from_markup(
+                f"[b {c['tux-key']}]s[/] $box send your response (off: only your calendar changes)",
+                box=box,
+            )
         )
         self._draw_proposal()
 
     def _proposal_text(self) -> str:
-        return self.query_one("#invite-propose", Input).value.strip() if self._meeting.allows_new_time else ""
+        return (
+            self.query_one("#invite-propose", Input).value.strip()
+            if self._meeting.allows_new_time
+            else ""
+        )
 
     def _proposed(self) -> tuple[datetime, datetime] | None:
         from .invites import parse_new_time
@@ -1330,17 +1480,24 @@ class InviteResponseScreen(ModalScreen[dict | None]):
         if not text:
             line = Content("")
         elif proposed is None:
-            line = Content.from_markup(f"[{c['warning']}]Can't read that time ($h)[/]", h=self.PROPOSE_HELP)
+            line = Content.from_markup(
+                f"[{c['warning']}]Can't read that time ($h)[/]", h=self.PROPOSE_HELP
+            )
         else:
             start, end = proposed
             end_text = f"{end:%H:%M}" if end.date() == start.date() else f"{end:%a %d %b %H:%M}"
             when = f"{start:%a %d %b %H:%M}–{end_text}"
             if self.send:
-                line = Content.from_markup(f"Proposes [b]$w[/] with [b {c['tux-key']}]t[/] or "
-                                           f"[b {c['tux-key']}]d[/] [{c['tux-dim']}](not with a)[/]", w=when)
+                line = Content.from_markup(
+                    f"Proposes [b]$w[/] with [b {c['tux-key']}]t[/] or "
+                    f"[b {c['tux-key']}]d[/] [{c['tux-dim']}](not with a)[/]",
+                    w=when,
+                )
             else:
-                line = Content.from_markup(f"[{c['warning']}]$w can only be proposed when your response is sent "
-                                           f"(s)[/]", w=when)
+                line = Content.from_markup(
+                    f"[{c['warning']}]$w can only be proposed when your response is sent (s)[/]",
+                    w=when,
+                )
         self.query_one("#invite-proposal", Static).update(line)
 
     def on_input_changed(self, event: Input.Changed) -> None:
@@ -1369,9 +1526,19 @@ class InviteResponseScreen(ModalScreen[dict | None]):
         if response != "accept" and self.send and self._proposal_text():
             proposed = self._proposed()
             if proposed is None:
-                self.notify(f"Can't read the new time ({self.PROPOSE_HELP}) — fix it or clear it", severity="warning")
+                self.notify(
+                    f"Can't read the new time ({self.PROPOSE_HELP}) — fix it or clear it",
+                    severity="warning",
+                )
                 return
-        self.dismiss({"response": response, "note": note if self.send else "", "send": self.send, "proposed": proposed})
+        self.dismiss(
+            {
+                "response": response,
+                "note": note if self.send else "",
+                "send": self.send,
+                "proposed": proposed,
+            }
+        )
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -1464,7 +1631,9 @@ class AttachmentListScreen(ModalScreen[dict | None]):
             with ListView(id="attachment-items"):
                 for att in self._attachments:
                     note = "" if att.is_file else "  [dim](embedded item, not downloadable)[/dim]"
-                    yield ListItem(Label(f"{att.name}  ({_human_size(att.size)}){note}"), name=att.id)
+                    yield ListItem(
+                        Label(f"{att.name}  ({_human_size(att.size)}){note}"), name=att.id
+                    )
             yield Label("", id="attachment-help", markup=False)
 
     def on_mount(self) -> None:
@@ -1480,7 +1649,7 @@ class AttachmentListScreen(ModalScreen[dict | None]):
         if self._anchor is None:
             return [self._attachments[index]]
         lo, hi = sorted((self._anchor, index))
-        return self._attachments[lo:hi + 1]
+        return self._attachments[lo : hi + 1]
 
     def action_toggle_visual(self) -> None:
         index = self._list().index
@@ -1544,7 +1713,9 @@ class AttachmentListScreen(ModalScreen[dict | None]):
         if not files:  # only embedded items: nothing to download
             self.app.bell()
             return
-        self.dismiss({"ids": [a.id for a in files], "action": action, "skipped": len(chosen) - len(files)})
+        self.dismiss(
+            {"ids": [a.id for a in files], "action": action, "skipped": len(chosen) - len(files)}
+        )
 
 
 def _human_size(n: int) -> str:
@@ -1637,7 +1808,9 @@ class HelpScreen(ModalScreen[None]):
         v = self.app.get_css_variables()
         box = self.query_one("#help-box")
         box.border_title = Text.assemble(
-            (" ewstui", f"bold {v['accent']}"), (" · help · ", v["tux-dim"]), (f"{self._mode.title()} ", v["foreground"])
+            (" ewstui", f"bold {v['accent']}"),
+            (" · help · ", v["tux-dim"]),
+            (f"{self._mode.title()} ", v["foreground"]),
         )
         box.border_subtitle = " Esc close · j/k scroll "
         left, right = keymap.HELP_COLUMNS[self._mode]

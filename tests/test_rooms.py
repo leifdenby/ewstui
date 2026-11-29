@@ -53,10 +53,14 @@ def event(start, end, busy_type="Busy", details=None) -> CalendarEvent:
 def calendar_client(views) -> tuple[CalendarClient, MagicMock]:
     protocol = MagicMock()
     protocol.get_free_busy_info.return_value = iter(views)
-    return CalendarClient(SimpleNamespace(protocol=protocol, primary_smtp_address="me@corp.example")), protocol
+    return CalendarClient(
+        SimpleNamespace(protocol=protocol, primary_smtp_address="me@corp.example")
+    ), protocol
 
 
-OWN_HOURS = FreeBusyView(working_hours=[WorkingPeriod(weekdays=[1, 2, 3, 4, 5], start=time(8, 30), end=time(16, 0))])
+OWN_HOURS = FreeBusyView(
+    working_hours=[WorkingPeriod(weekdays=[1, 2, 3, 4, 5], start=time(8, 30), end=time(16, 0))]
+)
 
 
 # -- config ------------------------------------------------------------------
@@ -123,7 +127,11 @@ def test_booking_subject_from_detailed_view():
         FreeBusyView(
             calendar_events=[
                 event(at(9), at(10), details=CalendarEventDetails(subject="Leif Denby")),
-                event(at(11), at(12), details=CalendarEventDetails(subject="Board meeting", is_private=True)),
+                event(
+                    at(11),
+                    at(12),
+                    details=CalendarEventDetails(subject="Board meeting", is_private=True),
+                ),
                 event(at(13), at(14)),  # room shares only free/busy
                 event(at(15), at(16), details=CalendarEventDetails(subject="  ")),
             ]
@@ -149,7 +157,12 @@ def test_clashes_text_names_bookings_when_known():
 @pytest.mark.parametrize(
     ("own", "expected"),
     [
-        (FreeBusyView(working_hours=[WorkingPeriod(weekdays=[6, 7], start=time(10), end=time(12))]), None),  # not Fridays
+        (
+            FreeBusyView(
+                working_hours=[WorkingPeriod(weekdays=[6, 7], start=time(10), end=time(12))]
+            ),
+            None,
+        ),  # not Fridays
         (FreeBusyView(), None),  # server gave no working hours
         (ErrorMailRecipientNotFound("?"), None),
     ],
@@ -163,7 +176,9 @@ def test_work_hours_fall_back_when_unknown(own, expected):
     ("busy_type", "free"), [("Free", True), ("NoData", True), ("Tentative", False), ("OOF", False)]
 )
 def test_busy_types(busy_type, free):
-    client, _ = calendar_client([OWN_HOURS, FreeBusyView(calendar_events=[event(at(13), at(15), busy_type)])])
+    client, _ = calendar_client(
+        [OWN_HOURS, FreeBusyView(calendar_events=[event(at(13), at(15), busy_type)])]
+    )
     (room,) = client.rooms_day([ROOM_A], DAY).rooms
     assert is_free(room, at(13, 30), at(14, 30)) is free
 
@@ -184,12 +199,16 @@ def test_booking_invites_the_room_as_resource(monkeypatch):
     item_cls = MagicMock()
     monkeypatch.setattr(exchangelib, "CalendarItem", item_cls)
     client = CalendarClient(SimpleNamespace(calendar="cal"))
-    client.create_event("Planning", at(13), at(14), location="Havgus (8 pers)", resources=[ROOM_A.email])
+    client.create_event(
+        "Planning", at(13), at(14), location="Havgus (8 pers)", resources=[ROOM_A.email]
+    )
 
     item = item_cls.return_value
     assert [a.mailbox.email_address for a in item.resources] == [ROOM_A.email]
     item.save.assert_called_once_with(send_meeting_invitations=SEND_TO_ALL_AND_SAVE_COPY)
-    inspect.signature(CalendarItem.save).bind(None, send_meeting_invitations=SEND_TO_ALL_AND_SAVE_COPY)
+    inspect.signature(CalendarItem.save).bind(
+        None, send_meeting_invitations=SEND_TO_ALL_AND_SAVE_COPY
+    )
     assert SEND_TO_ALL_AND_SAVE_COPY in SEND_MEETING_INVITATIONS_CHOICES
 
 
@@ -217,7 +236,9 @@ class FakeDays:
             work_hours=self.hours,
             rooms=[
                 RoomAvailability(
-                    room=ROOM_A, free=False, busy=[BusySlot(at(13, day=day), at(14, day=day), "Busy", "Leif Denby")]
+                    room=ROOM_A,
+                    free=False,
+                    busy=[BusySlot(at(13, day=day), at(14, day=day), "Busy", "Leif Denby")],
                 ),
                 RoomAvailability(room=ROOM_B, free=True),
                 RoomAvailability(room=ROOM_C, free=False, error="unknown mailbox"),
@@ -255,7 +276,9 @@ async def test_grid_shows_rooms_by_half_hour(tmp_path):
         havgus, stormen, typo = cells(screen)
         assert str(havgus[0]) == "Havgus (8 pers)"
         slot_13 = 1 + 10  # 08:00 + 10 half hours
-        assert havgus[slot_13] is BUSY and havgus[slot_13 + 1] is BUSY and havgus[slot_13 + 2] is FREE
+        assert (
+            havgus[slot_13] is BUSY and havgus[slot_13 + 1] is BUSY and havgus[slot_13 + 2] is FREE
+        )
         assert stormen[1] is FREE_PAST  # 08:00 is before "now" (10:05)
         assert all(c is UNKNOWN for c in typo[1:])
         # cursor starts on the first upcoming slot (10:30)
@@ -267,14 +290,23 @@ async def test_brackets_page_days_and_t_returns_to_today(tmp_path):
     app, fetch = make_app(tmp_path), FakeDays()
     async with app.run_test(size=(160, 40)) as pilot:
         screen = await open_grid(app, pilot, fetch)
-        steps = (("]", DAY + timedelta(days=1)), ("]", DAY + timedelta(days=2)), ("[", DAY + timedelta(days=1)), ("t", DAY))
+        steps = (
+            ("]", DAY + timedelta(days=1)),
+            ("]", DAY + timedelta(days=2)),
+            ("[", DAY + timedelta(days=1)),
+            ("t", DAY),
+        )
         for key, expected in steps:
             await pilot.press(key)
             await app.workers.wait_for_complete()
             await pilot.pause()
             assert screen._shown.day == expected
             assert screen.query_one("#room-date", Input).value == expected.isoformat()
-        assert fetch.calls == [DAY, DAY + timedelta(days=1), DAY + timedelta(days=2)]  # revisits come from cache
+        assert fetch.calls == [
+            DAY,
+            DAY + timedelta(days=1),
+            DAY + timedelta(days=2),
+        ]  # revisits come from cache
 
 
 async def test_h_l_move_along_the_day(tmp_path):
@@ -377,7 +409,9 @@ async def test_enter_books_free_slot_and_refuses_busy_one(tmp_path):
         grid.move_cursor(row=0, column=1 + 9)  # Havgus 12:30, 60 min overlaps 13:00
         await pilot.press("enter")
         await pilot.pause()
-        assert app.screen is screen and "is busy 13:00–14:00 (Leif Denby)" in str(screen.query_one("#room-status").render())
+        assert app.screen is screen and "is busy 13:00–14:00 (Leif Denby)" in str(
+            screen.query_one("#room-status").render()
+        )
 
         grid.move_cursor(row=0, column=1 + 12)  # Havgus 14:00, free
         await pilot.press("enter")
@@ -418,13 +452,17 @@ async def test_visual_selection_books_several_rooms_for_the_span(tmp_path):
         await pilot.press("v", "j", "l", "l")  # + Stormen, until 15:30
         await pilot.pause()
         row = cells(screen)
-        assert all(row[r][c] is SELECTED["free"] for r in (0, 1) for c in range(SLOT_14, SLOT_14 + 3))
+        assert all(
+            row[r][c] is SELECTED["free"] for r in (0, 1) for c in range(SLOT_14, SLOT_14 + 3)
+        )
         assert row[0][SLOT_14 + 3] is FREE and row[2][SLOT_14] is UNKNOWN  # outside stays normal
         status = str(screen.query_one("#room-status").render())
         assert "Havgus (8 pers), Stormen" in status and "14:00–15:30" in status
         await pilot.press("enter")
         await pilot.pause()
-    assert results == [{"rooms": [ROOM_A, ROOM_B], "start": at(14), "end": at(15, 30), "attendees": []}]
+    assert results == [
+        {"rooms": [ROOM_A, ROOM_B], "start": at(14), "end": at(15, 30), "attendees": []}
+    ]
 
 
 async def test_visual_selection_over_a_busy_cell_is_refused(tmp_path):
@@ -438,7 +476,9 @@ async def test_visual_selection_over_a_busy_cell_is_refused(tmp_path):
         await pilot.press("enter")
         await pilot.pause()
         assert app.screen is screen
-        assert "Havgus (8 pers) busy 13:00–14:00 (Leif Denby)" in str(screen.query_one("#room-status").render())
+        assert "Havgus (8 pers) busy 13:00–14:00 (Leif Denby)" in str(
+            screen.query_one("#room-status").render()
+        )
     assert results == []
 
 
@@ -532,7 +572,10 @@ async def test_visual_multi_room_booking_through_the_calendar_tab(tmp_path):
         await pilot.press("v", "j", "l", "enter")  # + Boardroom, until 16:00
         await pilot.pause()
         assert isinstance(app.screen, NewEventScreen)
-        assert app.screen.query_one("#event-location", Input).value == "Aquarium (4 pers), Boardroom (16 pers)"
+        assert (
+            app.screen.query_one("#event-location", Input).value
+            == "Aquarium (4 pers), Boardroom (16 pers)"
+        )
         app.screen.query_one("#event-subject", Input).value = "Workshop"
         await pilot.press("ctrl+s")
         await pilot.pause()

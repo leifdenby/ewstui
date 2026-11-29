@@ -2,6 +2,7 @@
 list as you go. Enter or ↓ goes into the results (the search stays), Esc
 ends it. The app does the searching (see EwstuiApp's search section).
 """
+
 from __future__ import annotations
 
 from textual.binding import Binding
@@ -36,13 +37,16 @@ class SearchBar(Input):
     def __init__(self, scope: str, **kwargs) -> None:
         # "folder": this folder's emails; "folders": find a folder by name.
         placeholder = (
-            "part of a folder's name or path (fuzzy)" if scope == "folders"
+            "part of a folder's name or path (fuzzy)"
+            if scope == "folders"
             else "words from the subject or sender (fuzzy); Exchange also searches the text"
         )
         super().__init__(placeholder=placeholder, id="search-bar", **kwargs)
         self.scope = scope
         self.border_title = "find a folder" if scope == "folders" else "search this folder"
-        self.border_subtitle = "Enter open · ↓ choose · Esc" if scope == "folders" else "↓ results · Esc end"
+        self.border_subtitle = (
+            "Enter open · ↓ choose · Esc" if scope == "folders" else "↓ results · Esc end"
+        )
 
     def action_close(self) -> None:
         self.post_message(self.Closed())

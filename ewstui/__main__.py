@@ -32,7 +32,9 @@ def main(argv: list[str] | None = None) -> int:
         from .demo_backend import DEMO_ROOMS, DemoCalendarClient, DemoMailClient
 
         calendar_client = DemoCalendarClient()
-        mail_client = DemoMailClient(page_size=cfg.page_size, calendar=calendar_client, with_invites=True)
+        mail_client = DemoMailClient(
+            page_size=cfg.page_size, calendar=calendar_client, with_invites=True
+        )
         cfg.rooms = cfg.rooms or list(DEMO_ROOMS)  # so "find a room" (f) has something to show
     else:
         from .ews_client import CalendarClient, MailClient
@@ -102,8 +104,10 @@ def _connect(cfg):
         if cfg.debug:
             traceback.print_exc()
         else:
-            print(f"Re-run with --debug for a traceback and full EWS traffic in the log ({cfg.log_file}).",
-                  file=sys.stderr)
+            print(
+                f"Re-run with --debug for a traceback and full EWS traffic in the log ({cfg.log_file}).",
+                file=sys.stderr,
+            )
         _handle_rejected_stored_password(cfg, e, offered)
         return None
     return account
@@ -189,21 +193,45 @@ def _export(argv: list[str]) -> int:
         "options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
     p.add_argument("--out", type=Path, help="Directory to export into (created if needed)")
-    p.add_argument("--update", type=Path, metavar="DIR",
-                   help="Refresh an earlier export: folder/emails, account and options are read from DIR/index.json")
-    p.add_argument("--message", action="append", default=[], metavar="ID",
-                   help="Export this email (its Internet Message-ID, <...@host>) from whichever folder it is in; "
-                   "repeat for more. Re-running into the same --out adds to it")
-    p.add_argument("--thread", action="store_true", help="With --message: also export the rest of each email's "
-                   "conversation, from any folder (incl. your replies in Sent Items)")
-    p.add_argument("--with-sent", action="store_true",
-                   help="With FOLDER: also export your replies from Sent Items to the folder's conversations")
-    p.add_argument("--recursive", action="store_true",
-                   help="With FOLDER: also export every folder under it, each into its own subdirectory of DIR "
-                   f"(the folder's own emails into {export.TREE_TOP}/)")
-    p.add_argument("--subfolder", action="append", default=[], metavar="NAME",
-                   help="With --recursive: only this subfolder (path relative to FOLDER) and those under it; "
-                   "repeat for more")
+    p.add_argument(
+        "--update",
+        type=Path,
+        metavar="DIR",
+        help="Refresh an earlier export: folder/emails, account and options are read from DIR/index.json",
+    )
+    p.add_argument(
+        "--message",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Export this email (its Internet Message-ID, <...@host>) from whichever folder it is in; "
+        "repeat for more. Re-running into the same --out adds to it",
+    )
+    p.add_argument(
+        "--thread",
+        action="store_true",
+        help="With --message: also export the rest of each email's "
+        "conversation, from any folder (incl. your replies in Sent Items)",
+    )
+    p.add_argument(
+        "--with-sent",
+        action="store_true",
+        help="With FOLDER: also export your replies from Sent Items to the folder's conversations",
+    )
+    p.add_argument(
+        "--recursive",
+        action="store_true",
+        help="With FOLDER: also export every folder under it, each into its own subdirectory of DIR "
+        f"(the folder's own emails into {export.TREE_TOP}/)",
+    )
+    p.add_argument(
+        "--subfolder",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="With --recursive: only this subfolder (path relative to FOLDER) and those under it; "
+        "repeat for more",
+    )
     p.add_argument("--no-attachments", action="store_true", help="Don't download attachments")
     ns, positionals, rest = _split_positionals(p, argv)
     if len(positionals) > 1:
@@ -266,42 +294,77 @@ def _export(argv: list[str]) -> int:
     if kind == "search":  # made by `ewstui search --export`: run the search again
         source = {"mailbox": mailbox, "account": cfg.account, "ews_url": cfg.ews_url}
         return _run_search_export(
-            client, out_dir, source, exported_by, queries=saved["queries"], folders=saved.get("folders", []),
-            limit=saved.get("limit", 25), thread=thread, exclude_subject=saved.get("exclude_subject", []),
+            client,
+            out_dir,
+            source,
+            exported_by,
+            queries=saved["queries"],
+            folders=saved.get("folders", []),
+            limit=saved.get("limit", 25),
+            thread=thread,
+            exclude_subject=saved.get("exclude_subject", []),
             attachments=attachments,
         )
     try:
         if kind == "messages":
-            source = {"mailbox": mailbox, "account": cfg.account, "ews_url": cfg.ews_url, "kind": "messages",
-                      "attachments": attachments}
-            stats = export.export_messages(client, message_ids, out_dir, source=source, exported_by=exported_by,
-                                           thread=thread, attachments=attachments, progress=progress)
+            source = {
+                "mailbox": mailbox,
+                "account": cfg.account,
+                "ews_url": cfg.ews_url,
+                "kind": "messages",
+                "attachments": attachments,
+            }
+            stats = export.export_messages(
+                client,
+                message_ids,
+                out_dir,
+                source=source,
+                exported_by=exported_by,
+                thread=thread,
+                attachments=attachments,
+                progress=progress,
+            )
             what = f"{stats.folder_total} emails" + (" (with their threads)" if thread else "")
         elif kind == "tree":
             source = {"mailbox": mailbox, "account": cfg.account, "ews_url": cfg.ews_url}
 
             def on_folder(entry: dict, stats) -> None:
                 sent = f"(+{stats.from_sent} sent)" if with_sent else ""
-                print(f"{stats.folder_total:5d} {sent:<11} {entry['path']}" if with_sent
-                      else f"{stats.folder_total:5d}  {entry['path']}", flush=True)
+                print(
+                    f"{stats.folder_total:5d} {sent:<11} {entry['path']}"
+                    if with_sent
+                    else f"{stats.folder_total:5d}  {entry['path']}",
+                    flush=True,
+                )
 
             entries, stats = export.export_tree(
-                client, folder_path, out_dir, source=source, exported_by=exported_by, with_sent=with_sent,
-                attachments=attachments, subfolders=subfolders, progress=progress, on_folder=on_folder,
+                client,
+                folder_path,
+                out_dir,
+                source=source,
+                exported_by=exported_by,
+                with_sent=with_sent,
+                attachments=attachments,
+                subfolders=subfolders,
+                progress=progress,
+                on_folder=on_folder,
             )
             top = export.load_index(out_dir)["source"]["folder_path"]
-            what = (f"{top}: {len(entries)} folders, {stats.folder_total} emails"
-                    + (f" + {stats.from_sent} of your replies" if with_sent else ""))
+            what = f"{top}: {len(entries)} folders, {stats.folder_total} emails" + (
+                f" + {stats.from_sent} of your replies" if with_sent else ""
+            )
         else:
             folders = client.list_folders()
             path, folder = export.find_folder(folders, folder_path)
             if not ns.update and not folder.total_count:
                 n_sub, n_emails = export.describe_subfolders(folders, path)
                 if n_sub:
-                    print(f"error: {path!r} holds no emails itself, but {n_sub} of its subfolders hold {n_emails}. "
-                          f"Add --recursive to export each into its own subdirectory of {out_dir} "
-                          f"(list them with: ewstui folders --filter {path!r})",
-                          file=sys.stderr)
+                    print(
+                        f"error: {path!r} holds no emails itself, but {n_sub} of its subfolders hold {n_emails}. "
+                        f"Add --recursive to export each into its own subdirectory of {out_dir} "
+                        f"(list them with: ewstui folders --filter {path!r})",
+                        file=sys.stderr,
+                    )
                     return 1
             source = {
                 "mailbox": mailbox,
@@ -313,10 +376,19 @@ def _export(argv: list[str]) -> int:
                 "attachments": attachments,
             }
             progress.label = path
-            stats = export.export_folder(client, folder, out_dir, source=source, exported_by=exported_by,
-                                         with_sent=with_sent, attachments=attachments, progress=progress)
-            what = (f"{path}: {stats.folder_total} emails in the folder"
-                    + (f" + {stats.from_sent} of your replies" if with_sent else ""))
+            stats = export.export_folder(
+                client,
+                folder,
+                out_dir,
+                source=source,
+                exported_by=exported_by,
+                with_sent=with_sent,
+                attachments=attachments,
+                progress=progress,
+            )
+            what = f"{path}: {stats.folder_total} emails in the folder" + (
+                f" + {stats.from_sent} of your replies" if with_sent else ""
+            )
     except export.ExportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -352,9 +424,14 @@ def _folders(argv: list[str]) -> int:
         "FOLDER` and `ewstui search --folder` take it. Counts are of the folder itself, not its subfolders. "
         "Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
-    p.add_argument("--filter", metavar="TEXT", help="Only folders whose path contains TEXT (any case)")
-    p.add_argument("--hidden", action="store_true",
-                   help="Also list the folders hidden by default (Sync Issues, Conversation History, ...)")
+    p.add_argument(
+        "--filter", metavar="TEXT", help="Only folders whose path contains TEXT (any case)"
+    )
+    p.add_argument(
+        "--hidden",
+        action="store_true",
+        help="Also list the folders hidden by default (Sync Issues, Conversation History, ...)",
+    )
     p.add_argument("--json", action="store_true", help="Print the folders as a JSON list")
     ns, positionals, rest = _split_positionals(p, argv)
     if positionals:
@@ -394,9 +471,7 @@ def _search(argv: list[str]) -> int:
     import argparse
     import json
 
-    from . import cli_search, export
-
-    from . import __version__
+    from . import __version__, cli_search, export
 
     p = argparse.ArgumentParser(
         prog="ewstui search",
@@ -408,23 +483,51 @@ def _search(argv: list[str]) -> int:
         "otherwise. Prints each hit's Message-ID, for `ewstui export --message`, or exports the hits with "
         "--export. Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
-    p.add_argument("--query", action="append", default=[], metavar="QUERY",
-                   help="Also search for this, on its own (e.g. a person's address besides their name); repeat for "
-                   "more. An email matching any query is a hit")
-    p.add_argument("--folder", action="append", default=[], metavar="PATH",
-                   help='Search this folder (path, any case; repeat for more) instead of Inbox + Sent Items; '
-                   f'"{cli_search.ALL_FOLDERS}" searches every mail folder')
-    p.add_argument("--limit", type=int, default=25,
-                   help="At most this many hits per query, newest first (default 25)")
-    p.add_argument("--exclude-subject", action="append", default=[], metavar="WORD",
-                   help="Drop hits whose subject contains WORD (any case); repeat for more")
+    p.add_argument(
+        "--query",
+        action="append",
+        default=[],
+        metavar="QUERY",
+        help="Also search for this, on its own (e.g. a person's address besides their name); repeat for "
+        "more. An email matching any query is a hit",
+    )
+    p.add_argument(
+        "--folder",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Search this folder (path, any case; repeat for more) instead of Inbox + Sent Items; "
+        f'"{cli_search.ALL_FOLDERS}" searches every mail folder',
+    )
+    p.add_argument(
+        "--limit",
+        type=int,
+        default=25,
+        help="At most this many hits per query, newest first (default 25)",
+    )
+    p.add_argument(
+        "--exclude-subject",
+        action="append",
+        default=[],
+        metavar="WORD",
+        help="Drop hits whose subject contains WORD (any case); repeat for more",
+    )
     p.add_argument("--json", action="store_true", help="Print the hits as a JSON list")
-    p.add_argument("--export", type=Path, metavar="DIR",
-                   help="Export the hits into DIR (as `ewstui export` does; re-runs add new hits, and "
-                   "`ewstui export --update DIR` repeats the search)")
-    p.add_argument("--thread", action="store_true",
-                   help="With --export: also export the rest of each hit's conversation, from any folder")
-    p.add_argument("--no-attachments", action="store_true", help="With --export: don't download attachments")
+    p.add_argument(
+        "--export",
+        type=Path,
+        metavar="DIR",
+        help="Export the hits into DIR (as `ewstui export` does; re-runs add new hits, and "
+        "`ewstui export --update DIR` repeats the search)",
+    )
+    p.add_argument(
+        "--thread",
+        action="store_true",
+        help="With --export: also export the rest of each hit's conversation, from any folder",
+    )
+    p.add_argument(
+        "--no-attachments", action="store_true", help="With --export: don't download attachments"
+    )
     ns, positionals, rest = _split_positionals(p, argv)
     queries = [q for q in [" ".join(positionals).strip(), *(q.strip() for q in ns.query)] if q]
     if not queries:
@@ -440,21 +543,40 @@ def _search(argv: list[str]) -> int:
         return 1
     client, mailbox = opened
     if ns.export:
-        exported_by = {"tool": "ewstui", "version": __version__, "git_commit": export.git_commit(),
-                       "command": ["ewstui", "search", *argv]}
+        exported_by = {
+            "tool": "ewstui",
+            "version": __version__,
+            "git_commit": export.git_commit(),
+            "command": ["ewstui", "search", *argv],
+        }
         source = {"mailbox": mailbox, "account": cfg.account, "ews_url": cfg.ews_url}
-        return _run_search_export(client, ns.export, source, exported_by, queries=queries, folders=ns.folder,
-                                  limit=ns.limit, thread=ns.thread, exclude_subject=ns.exclude_subject,
-                                  attachments=not ns.no_attachments)
+        return _run_search_export(
+            client,
+            ns.export,
+            source,
+            exported_by,
+            queries=queries,
+            folders=ns.folder,
+            limit=ns.limit,
+            thread=ns.thread,
+            exclude_subject=ns.exclude_subject,
+            attachments=not ns.no_attachments,
+        )
     try:
         folders = cli_search.resolve_search_folders(client, ns.folder)
     except export.ExportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    hits = cli_search.search_queries(client, queries, folders, limit=ns.limit, exclude_subject=ns.exclude_subject)
+    hits = cli_search.search_queries(
+        client, queries, folders, limit=ns.limit, exclude_subject=ns.exclude_subject
+    )
     names = {f.id: f.name for f in folders}
     if ns.json:
-        print(json.dumps([cli_search.build_hit_record(m, names) for m in hits], indent=2, ensure_ascii=False))
+        print(
+            json.dumps(
+                [cli_search.build_hit_record(m, names) for m in hits], indent=2, ensure_ascii=False
+            )
+        )
     else:
         print("\n".join(cli_search.format_hit_lines(hits, names)) if hits else "No matches.")
         print(f"\n{len(hits)} hits in {', '.join(f.name for f in folders)}", file=sys.stderr)
@@ -487,13 +609,23 @@ def _run_search_export(client, out_dir: Path, source: dict, exported_by: dict, *
     from . import export
 
     try:
-        n_hits, stats = export.export_search(client, out_dir, source=source, exported_by=exported_by,
-                                             progress=export.ProgressPrinter(), **search)
+        n_hits, stats = export.export_search(
+            client,
+            out_dir,
+            source=source,
+            exported_by=exported_by,
+            progress=export.ProgressPrinter(),
+            **search,
+        )
     except export.ExportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    _print_export_summary(f"{n_hits} hits, {stats.folder_total} emails"
-                          + (" with their threads" if search.get("thread") else ""), out_dir, stats)
+    _print_export_summary(
+        f"{n_hits} hits, {stats.folder_total} emails"
+        + (" with their threads" if search.get("thread") else ""),
+        out_dir,
+        stats,
+    )
     return 0
 
 
@@ -544,10 +676,22 @@ def _calendar(argv: list[str]) -> int:
         description="List your calendar events over a date range (both days included), oldest first. "
         "Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
-    p.add_argument("--from", dest="start", type=date.fromisoformat, required=True, metavar="YYYY-MM-DD",
-                   help="First day to list")
-    p.add_argument("--to", dest="end", type=date.fromisoformat, default=date.today(), metavar="YYYY-MM-DD",
-                   help="Last day to list (default today)")
+    p.add_argument(
+        "--from",
+        dest="start",
+        type=date.fromisoformat,
+        required=True,
+        metavar="YYYY-MM-DD",
+        help="First day to list",
+    )
+    p.add_argument(
+        "--to",
+        dest="end",
+        type=date.fromisoformat,
+        default=date.today(),
+        metavar="YYYY-MM-DD",
+        help="Last day to list (default today)",
+    )
     p.add_argument("--json", action="store_true", help="Print the events as a JSON list")
     ns, positionals, rest = _split_positionals(p, argv)
     if positionals:
@@ -570,7 +714,11 @@ def _calendar(argv: list[str]) -> int:
         client = CalendarClient(account)
     events = cli_calendar.fetch_events(client, ns.start, ns.end + timedelta(days=1))
     if ns.json:
-        print(json.dumps([cli_calendar.build_event_record(e) for e in events], indent=2, ensure_ascii=False))
+        print(
+            json.dumps(
+                [cli_calendar.build_event_record(e) for e in events], indent=2, ensure_ascii=False
+            )
+        )
     else:
         print("\n".join(cli_calendar.format_event_lines(events)) if events else "No events.")
         print(f"\n{len(events)} events from {ns.start} to {ns.end}", file=sys.stderr)
@@ -609,16 +757,34 @@ def _draft(argv: list[str]) -> int:
         "files). Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
     p.add_argument("--send", action="store_true", help="Send it instead of saving it to Drafts")
-    p.add_argument("--to", action="append", default=[], metavar="ADDR", help="Recipient (repeat for more)")
-    p.add_argument("--cc", action="append", default=[], metavar="ADDR", help="Cc recipient (repeat for more)")
-    p.add_argument("--subject", help="Subject (default for a reply / forward: Re: / Fwd: the original's)")
+    p.add_argument(
+        "--to", action="append", default=[], metavar="ADDR", help="Recipient (repeat for more)"
+    )
+    p.add_argument(
+        "--cc", action="append", default=[], metavar="ADDR", help="Cc recipient (repeat for more)"
+    )
+    p.add_argument(
+        "--subject", help="Subject (default for a reply / forward: Re: / Fwd: the original's)"
+    )
     p.add_argument("--in-reply-to", metavar="ID", help="Reply to the email with this Message-ID")
     p.add_argument("--reply-all", action="store_true", help="With --in-reply-to: reply to everyone")
-    p.add_argument("--forward", metavar="ID", help="Forward the email with this Message-ID (with its attachments)")
-    p.add_argument("--no-quote", action="store_true",
-                   help="With --in-reply-to: send only the text, without Exchange adding the original below")
-    p.add_argument("--attach", action="append", default=[], metavar="PATH",
-                   help="Attach this file (repeat for more; added to the file's attach list)")
+    p.add_argument(
+        "--forward",
+        metavar="ID",
+        help="Forward the email with this Message-ID (with its attachments)",
+    )
+    p.add_argument(
+        "--no-quote",
+        action="store_true",
+        help="With --in-reply-to: send only the text, without Exchange adding the original below",
+    )
+    p.add_argument(
+        "--attach",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Attach this file (repeat for more; added to the file's attach list)",
+    )
     ns, positionals, rest = _split_positionals(p, argv)
     if len(positionals) != 1:
         p.error("give one FILE (or - for stdin)")
@@ -630,7 +796,9 @@ def _draft(argv: list[str]) -> int:
         print(f"error: can't read {source}: {e}", file=sys.stderr)
         return 1
     try:
-        spec = cli_draft.parse_draft(text, base_dir=None if source == "-" else Path(source).absolute().parent)
+        spec = cli_draft.parse_draft(
+            text, base_dir=None if source == "-" else Path(source).absolute().parent
+        )
         spec.attachments += [cli_draft.resolve_attachment_path(a) for a in ns.attach]
         if ns.to:
             spec.to = parse_recipients("\n".join(ns.to))
@@ -691,7 +859,11 @@ def _sync_contacts_at_startup(cfg: Config) -> None:
     if result is not None and not result.skipped:
         logging.getLogger(__name__).info(
             "address book %s: %d contacts from %d notes (+%d, -%d)",
-            cfg.contacts_path, result.contacts, result.notes, len(result.added), len(result.removed),
+            cfg.contacts_path,
+            result.contacts,
+            result.notes,
+            len(result.added),
+            len(result.removed),
         )
 
 
@@ -739,11 +911,16 @@ def _contacts(argv: list[str]) -> int:
     try:
         if command == "sync":
             if not folders:
-                print(f"No [contacts] sync_from folders in {cfg.config_path}: nothing to sync.", file=sys.stderr)
+                print(
+                    f"No [contacts] sync_from folders in {cfg.config_path}: nothing to sync.",
+                    file=sys.stderr,
+                )
                 return 0
             result = contacts.sync_contacts_from_notes(path, folders, force=True)
-            print(f"{path}: {result.contacts} contacts from {result.notes} notes in "
-                  f"{', '.join(contacts.shorten_home(f) for f in folders)}")
+            print(
+                f"{path}: {result.contacts} contacts from {result.notes} notes in "
+                f"{', '.join(contacts.shorten_home(f) for f in folders)}"
+            )
             for email in result.added:
                 print(f"  + {email}")
             for email in result.removed:
@@ -756,11 +933,21 @@ def _contacts(argv: list[str]) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 1
     if ns.json:
-        print(json.dumps([{"name": name, "email": email} for name, email in found], indent=2, ensure_ascii=False))
+        print(
+            json.dumps(
+                [{"name": name, "email": email} for name, email in found],
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
     else:
         from .recipients import format_person
 
-        print("\n".join(format_person(name, email) for name, email in found) if found else "No matches.")
+        print(
+            "\n".join(format_person(name, email) for name, email in found)
+            if found
+            else "No matches."
+        )
     return 0
 
 
@@ -802,7 +989,9 @@ def _offer_to_save_password(cfg, account) -> None:
     if not sys.stdin.isatty():
         return
     creds = account.protocol.credentials
-    answer = input("Save this password in the macOS Keychain (unlock with Touch ID next time)? [y/N] ")
+    answer = input(
+        "Save this password in the macOS Keychain (unlock with Touch ID next time)? [y/N] "
+    )
     if answer.strip().lower() not in ("y", "yes"):
         return
     try:
@@ -813,7 +1002,9 @@ def _offer_to_save_password(cfg, account) -> None:
     print("Saved. Use --forget-password to remove it.", file=sys.stderr)
 
 
-def _handle_rejected_stored_password(cfg, error: Exception, offered: list[str] | None = None) -> None:
+def _handle_rejected_stored_password(
+    cfg, error: Exception, offered: list[str] | None = None
+) -> None:
     """A stored password the server rejects (e.g. after a password
     change) would fail on every start — remove it so the next run
     prompts again. Kept if the server doesn't offer the auth method at
@@ -823,7 +1014,9 @@ def _handle_rejected_stored_password(cfg, error: Exception, offered: list[str] |
 
     from . import auth, keychain
 
-    if cfg.password_source not in ("keychain", "1password") or not isinstance(error.__cause__, UnauthorizedError):
+    if cfg.password_source not in ("keychain", "1password") or not isinstance(
+        error.__cause__, UnauthorizedError
+    ):
         return
     if auth.not_offered(auth.password_auth_type(cfg), offered):
         return

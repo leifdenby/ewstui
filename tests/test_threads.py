@@ -1,4 +1,5 @@
 """Thread view (t): conversations as nested trees, placed by their newest message."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -23,10 +24,19 @@ def idx(*levels: str) -> bytes:
     return HDR + b"".join(level.encode() * 5 for level in levels)
 
 
-def msg(mid, conv=None, hours_ago=0, sender="a@x", read=True, index=None, subject="Re: Plan") -> MessageSummary:
+def msg(
+    mid, conv=None, hours_ago=0, sender="a@x", read=True, index=None, subject="Re: Plan"
+) -> MessageSummary:
     return MessageSummary(
-        id=mid, changekey="c", subject=subject, sender=sender, received=T0 - timedelta(hours=hours_ago),
-        is_read=read, has_attachments=False, conversation_id=conv, conversation_index=index,
+        id=mid,
+        changekey="c",
+        subject=subject,
+        sender=sender,
+        received=T0 - timedelta(hours=hours_ago),
+        is_read=read,
+        has_attachments=False,
+        conversation_id=conv,
+        conversation_index=index,
         depth=_reply_depth(index),
     )
 
@@ -50,11 +60,13 @@ def test_topic_strips_reply_and_forward_prefixes(subject, expected):
 
 
 def test_threads_are_placed_by_their_newest_message():
-    threads = build_threads([
-        msg("old-root", "c1", hours_ago=10, index=idx()),
-        msg("lone", None, hours_ago=3, subject="Lunch"),
-        msg("new-reply", "c1", hours_ago=1, index=idx("a")),
-    ])
+    threads = build_threads(
+        [
+            msg("old-root", "c1", hours_ago=10, index=idx()),
+            msg("lone", None, hours_ago=3, subject="Lunch"),
+            msg("new-reply", "c1", hours_ago=1, index=idx("a")),
+        ]
+    )
     assert [t.key for t in threads] == ["c1", "msg:lone"]  # c1's newest (1h) beats lone (3h)
     assert [m.id for m in threads[0].messages] == ["old-root", "new-reply"]  # oldest first inside
 
@@ -65,13 +77,15 @@ def tree(messages) -> list[str]:
 
 
 def test_tree_nests_replies_under_the_message_they_answer():
-    assert tree([
-        msg("root", "c", 10, index=idx()),
-        msg("a", "c", 8, index=idx("a")),
-        msg("b", "c", 6, index=idx("a", "b")),  # reply to a
-        msg("c", "c", 5, index=idx("a", "c")),  # another reply to a
-        msg("d", "c", 1, index=idx("a", "b", "d")),  # reply to b
-    ]) == [
+    assert tree(
+        [
+            msg("root", "c", 10, index=idx()),
+            msg("a", "c", 8, index=idx("a")),
+            msg("b", "c", 6, index=idx("a", "b")),  # reply to a
+            msg("c", "c", 5, index=idx("a", "c")),  # another reply to a
+            msg("d", "c", 1, index=idx("a", "b", "d")),  # reply to b
+        ]
+    ) == [
         "root",
         "└─ a",
         "   ├─ b",
@@ -86,13 +100,15 @@ def upside_down(messages) -> list[str]:
 
 
 def test_newest_on_top_flips_the_tree_with_the_newest_message_first():
-    assert upside_down([
-        msg("root", "c", 10, index=idx()),
-        msg("a", "c", 8, index=idx("a")),
-        msg("a1", "c", 7, index=idx("a", "x")),  # reply to a
-        msg("b", "c", 5, index=idx("b")),
-        msg("b1", "c", 1, index=idx("b", "y")),  # reply to b: the newest
-    ]) == [
+    assert upside_down(
+        [
+            msg("root", "c", 10, index=idx()),
+            msg("a", "c", 8, index=idx("a")),
+            msg("a1", "c", 7, index=idx("a", "x")),  # reply to a
+            msg("b", "c", 5, index=idx("b")),
+            msg("b1", "c", 1, index=idx("b", "y")),  # reply to b: the newest
+        ]
+    ) == [
         "   ┌─ b1",  # newest on top
         "┌─ b",
         "│  ┌─ a1",
@@ -103,12 +119,14 @@ def test_newest_on_top_flips_the_tree_with_the_newest_message_first():
 
 def test_newest_on_top_puts_the_most_recently_active_branch_first():
     # a's branch has the latest activity (a1, 1h ago) though b itself is newer than a
-    rows = upside_down([
-        msg("root", "c", 10, index=idx()),
-        msg("a", "c", 9, index=idx("a")),
-        msg("b", "c", 5, index=idx("b")),
-        msg("a1", "c", 1, index=idx("a", "x")),
-    ])
+    rows = upside_down(
+        [
+            msg("root", "c", 10, index=idx()),
+            msg("a", "c", 9, index=idx("a")),
+            msg("b", "c", 5, index=idx("b")),
+            msg("a1", "c", 1, index=idx("a", "x")),
+        ]
+    )
     assert rows[0].endswith("a1") and rows[-1] == "root"
     assert [r.split()[-1] for r in rows] == ["a1", "a", "b", "root"]
 
@@ -116,11 +134,13 @@ def test_newest_on_top_puts_the_most_recently_active_branch_first():
 def test_missing_parent_attaches_to_nearest_listed_ancestor_or_first_message():
     # The original isn't in this folder: replies hang under the oldest listed one,
     # and a grandchild whose parent is missing goes to its grandparent.
-    assert tree([
-        msg("x", "c", 9, index=idx("x")),
-        msg("y", "c", 7, index=idx("y")),
-        msg("x2", "c", 4, index=idx("x", "q", "z")),  # parent idx("x","q") missing -> x
-    ]) == ["x", "├─ y", "└─ x2"]
+    assert tree(
+        [
+            msg("x", "c", 9, index=idx("x")),
+            msg("y", "c", 7, index=idx("y")),
+            msg("x2", "c", 4, index=idx("x", "q", "z")),  # parent idx("x","q") missing -> x
+        ]
+    ) == ["x", "├─ y", "└─ x2"]
 
 
 def test_messages_without_index_still_form_a_thread():
@@ -135,8 +155,13 @@ def test_reply_depth_from_conversation_index():
 
 
 def test_live_list_messages_reads_conversation_fields():
-    item = Message(subject="Re: Hi", is_read=True, conversation_id=ConversationId(id="conv-1"),
-                   conversation_index=idx("a"), datetime_received=None)
+    item = Message(
+        subject="Re: Hi",
+        is_read=True,
+        conversation_id=ConversationId(id="conv-1"),
+        conversation_index=idx("a"),
+        datetime_received=None,
+    )
     item._id = SimpleNamespace(id="i1", changekey="ck")
 
     class QS:
@@ -152,14 +177,21 @@ def test_live_list_messages_reads_conversation_fields():
 
     folder = SimpleNamespace(id="inbox", children=[], all=lambda: QS())
     (m,) = MailClient(SimpleNamespace(msg_folder_root=folder)).list_messages("inbox")
-    assert (m.conversation_id, m.depth, m.folder_id, m.conversation_index) == ("conv-1", 1, "inbox", idx("a"))
+    assert (m.conversation_id, m.depth, m.folder_id, m.conversation_index) == (
+        "conv-1",
+        1,
+        "inbox",
+        idx("a"),
+    )
 
 
 # -- the message list (demo: m2 in Inbox answers your s1 in Sent Items) ----------------
 
 
 def make_app(tmp_path, *extra) -> EwstuiApp:
-    cfg = config_from_args(["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "p.todo.txt"), *extra])
+    cfg = config_from_args(
+        ["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "p.todo.txt"), *extra]
+    )
     return EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
 
 
@@ -189,10 +221,13 @@ async def test_thread_is_a_tree_placed_by_its_newest_message(tmp_path):
         # it next, before m3 (1 day) — even though its root s1 is 26h old.
         # Upside-down tree: the newest reply on top, the original below it.
         assert ids(app) == ["m1", "m2", "s1", "m3", "m4"]
-        assert subjects(app)[1:3] == [
-            "┌─ Re: EWS bridge project",  # their answer, newest: top row, subject shown
-            "Re: EWS bridge project (sent)",  # your message it answers (from Sent Items), at the bottom
-        ]
+        assert (
+            subjects(app)[1:3]
+            == [
+                "┌─ Re: EWS bridge project",  # their answer, newest: top row, subject shown
+                "Re: EWS bridge project (sent)",  # your message it answers (from Sent Items), at the bottom
+            ]
+        )
         assert rows(app)[1][0] == "●" and rows(app)[1][3] == "colleague@corp.example"
 
 
@@ -296,5 +331,8 @@ def test_threads_setting_from_config_and_cli(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text('[accounts.work]\nemail = "me@corp.example"\nthreads = true\n')
     assert config_from_args(["--config", str(path), "--account", "work"]).threads is True
-    assert config_from_args(["--config", str(path), "--account", "work", "--no-threads"]).threads is False
+    assert (
+        config_from_args(["--config", str(path), "--account", "work", "--no-threads"]).threads
+        is False
+    )
     assert config_from_args(["--demo"]).threads is False

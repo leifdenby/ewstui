@@ -1,5 +1,6 @@
 """F in the message list: show only emails without a priority letter (not on
 the priority list, or on it as "-"), and all again."""
+
 from __future__ import annotations
 
 from ewstui.app import EwstuiApp
@@ -90,7 +91,9 @@ async def test_giving_a_priority_hides_the_email(tmp_path):
         await pilot.pause()
         assert list_row_ids(app) == ["m3", "m4"]
         await pilot.press("j")  # m4
-        (entry,) = [e for e in app.priority_store.list_entries(email_only=True) if e.message_id == "m3"]
+        (entry,) = [
+            e for e in app.priority_store.list_entries(email_only=True) if e.message_id == "m3"
+        ]
         app.priority_store.set_priority(entry.key, "C")
         app._priorities_changed()
         await pilot.pause()

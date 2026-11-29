@@ -4,6 +4,7 @@ organised it, who's invited and how they answered, the rooms, and the
 description. Opens at once with what the agenda already knows; the rest
 is fetched in the background and filled in.
 """
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -162,14 +163,26 @@ def build_meeting_info(detail: EventDetail) -> MeetingInfo:
         The meeting, with your current answer.
     """
     return MeetingInfo(
-        kind="invite", start=detail.start, end=detail.end, is_all_day=detail.is_all_day,
-        location=detail.location, organizer=detail.organizer, my_response=detail.my_response or "Unknown",
-        calendar_item_id=detail.id, allows_new_time=detail.allows_new_time,
+        kind="invite",
+        start=detail.start,
+        end=detail.end,
+        is_all_day=detail.is_all_day,
+        location=detail.location,
+        organizer=detail.organizer,
+        my_response=detail.my_response or "Unknown",
+        calendar_item_id=detail.id,
+        allows_new_time=detail.allows_new_time,
     )
 
 
-def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bool = False,
-                        error: str = "", all_people: bool = False) -> Text:
+def render_event_detail(
+    ev: EventSummary,
+    colors: dict[str, str],
+    *,
+    loading: bool = False,
+    error: str = "",
+    all_people: bool = False,
+) -> Text:
     """Lay out an event for the details popup.
 
     Parameters
@@ -212,13 +225,19 @@ def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bo
         mark, word, color = RESPONSES.get(detail.my_response, RESPONSES["Unknown"])
         out.append(f"{'You':<{LABEL_WIDTH}}", style=dim)
         out.append(f"{mark} {word}", style=colors.get(color, fg))
-        out.append("  i to change\n" if detail.my_response not in ("Unknown", "NoResponseReceived", "")
-                   else "  i to answer\n", style=dim)
+        out.append(
+            "  i to change\n"
+            if detail.my_response not in ("Unknown", "NoResponseReceived", "")
+            else "  i to answer\n",
+            style=dim,
+        )
     if detail and teams.find_join_link(f"{detail.body_text}\n{detail.location}"):
         field_line("Teams", "T joins the meeting", colors.get("accent", fg))
 
     if error:
-        out.append(f"\nCouldn't load the rest of the event: {error}\n", style=colors.get("error", "red"))
+        out.append(
+            f"\nCouldn't load the rest of the event: {error}\n", style=colors.get("error", "red")
+        )
         return out
     if detail is None:
         if loading:
@@ -233,7 +252,9 @@ def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bo
         foldable = len(addresses) > FOLD_PEOPLE_ABOVE
         shown = addresses if all_people or not foldable else addresses[:PEOPLE_FOLDED]
         for address in shown:
-            mark, word, color = RESPONSES.get(detail.responses.get(address, "Unknown"), RESPONSES["Unknown"])
+            mark, word, color = RESPONSES.get(
+                detail.responses.get(address, "Unknown"), RESPONSES["Unknown"]
+            )
             out.append(f"  {mark} ", style=colors.get(color, fg))
             out.append(format_person(address, detail.names), style=fg)
             if address in detail.optional_attendees:
@@ -326,12 +347,19 @@ class EventDetailScreen(ModalScreen[tuple[str, EventSummary] | None]):
     def on_mount(self) -> None:
         box = self.query_one("#event-box")
         box.border_title = " Event "
-        box.border_subtitle = " Esc close · j/k scroll · i answer · T Teams · U links · Y copy · d delete "
+        box.border_subtitle = (
+            " Esc close · j/k scroll · i answer · T Teams · U links · Y copy · d delete "
+        )
         self._render_event()
 
     def _render_event(self) -> None:
-        text = render_event_detail(self.event, self.app.get_css_variables(), loading=self._loading,
-                                   error=self._error, all_people=self.all_people)
+        text = render_event_detail(
+            self.event,
+            self.app.get_css_variables(),
+            loading=self._loading,
+            error=self._error,
+            all_people=self.all_people,
+        )
         self.query_one("#event-text", Static).update(text)
 
     def action_toggle_people(self) -> None:

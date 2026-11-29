@@ -16,6 +16,7 @@ any Markdown in mind still looks as typed:
 The HTML gets a sans-serif font (Outlook would otherwise pick Times New
 Roman) and styles for quotes, code and tables that Outlook and OWA show.
 """
+
 from __future__ import annotations
 
 import re
@@ -46,7 +47,9 @@ def build_markdown_parser() -> MarkdownIt:
         hard line breaks, raw HTML escaped, and setext headings and
         indented code blocks turned off.
     """
-    md = MarkdownIt("commonmark", {"breaks": True, "html": False, "linkify": True, "typographer": False})
+    md = MarkdownIt(
+        "commonmark", {"breaks": True, "html": False, "linkify": True, "typographer": False}
+    )
     md.enable(["table", "strikethrough", "linkify"])
     md.disable(["lheading", "code"])
     return md
@@ -144,11 +147,17 @@ def convert_html_to_markdown(html: str) -> str:
         if "\n" in string and not string.find_parent("pre"):
             string.replace_with(re.sub(r"\s*\n\s*", " ", str(string)))
     text = MarkdownConverter(
-        heading_style="ATX", bullets="-", strong_em_symbol="*", escape_misc=False, escape_underscores=False,
+        heading_style="ATX",
+        bullets="-",
+        strong_em_symbol="*",
+        escape_misc=False,
+        escape_underscores=False,
     ).convert_soup(soup)
     # A single leading space is left over from source line breaks between
     # elements (nested list indentation is two or more).
-    lines = [re.sub(r"^ (?=\S)", "", line.replace("\xa0", " ").rstrip()) for line in text.splitlines()]
+    lines = [
+        re.sub(r"^ (?=\S)", "", line.replace("\xa0", " ").rstrip()) for line in text.splitlines()
+    ]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
 
 

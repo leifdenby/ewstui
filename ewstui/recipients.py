@@ -2,6 +2,7 @@
 per line — or several on a line, separated by commas or semicolons — each
 either a plain address or "Name <address>".
 """
+
 from __future__ import annotations
 
 import re
@@ -30,7 +31,9 @@ def format_recipients(addresses: list[str], names: dict[str, str] | None = None)
     """One per line, with the name where it's known: "Casey Colleague
     <colleague@corp.example>"."""
     names = names or {}
-    return "\n".join(f"{names[a]} <{a}>" if names.get(a) and names[a] != a else a for a in addresses)
+    return "\n".join(
+        f"{names[a]} <{a}>" if names.get(a) and names[a] != a else a for a in addresses
+    )
 
 
 def format_person(name: str, address: str) -> str:

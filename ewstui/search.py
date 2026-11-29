@@ -4,6 +4,7 @@ folder_picker.fuzzy_score) the subject or the sender, closely enough that
 "budg" finds "Q3 budget review" but a few scattered letters don't match
 everything. Best matches first.
 """
+
 from __future__ import annotations
 
 from .folder_picker import fuzzy_score
@@ -41,4 +42,9 @@ def rank(messages: list, query: str, names: dict[str, str] | None = None) -> lis
     if not query.strip():
         return list(messages)
     scored = [(message_score(query, m, names), i, m) for i, m in enumerate(messages)]
-    return [m for score, _, m in sorted((s for s in scored if s[0] is not None), key=lambda s: (-s[0], s[1]))]
+    return [
+        m
+        for score, _, m in sorted(
+            (s for s in scored if s[0] is not None), key=lambda s: (-s[0], s[1])
+        )
+    ]

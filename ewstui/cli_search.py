@@ -6,6 +6,7 @@ hit's Internet Message-ID, which `ewstui export --message` takes.
 Works on the MailClient interface only (list_folders, search,
 default_folder_id, sent_folder_id), so the demo backend stands in for tests.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -52,7 +53,9 @@ def resolve_search_folders(client, folder_paths: list[str]) -> list[FolderSummar
     return list(found.values())
 
 
-def search_folders(client, query: str, folders: list[FolderSummary], limit: int = 25) -> list[MessageSummary]:
+def search_folders(
+    client, query: str, folders: list[FolderSummary], limit: int = 25
+) -> list[MessageSummary]:
     """Search each folder (Exchange can only search one per request) and merge the hits.
 
     Parameters
@@ -78,8 +81,13 @@ def search_folders(client, query: str, folders: list[FolderSummary], limit: int 
     return hits[:limit]
 
 
-def search_queries(client, queries: list[str], folders: list[FolderSummary], limit: int = 25,
-                   exclude_subject: list[str] | None = None) -> list[MessageSummary]:
+def search_queries(
+    client,
+    queries: list[str],
+    folders: list[FolderSummary],
+    limit: int = 25,
+    exclude_subject: list[str] | None = None,
+) -> list[MessageSummary]:
     """Run several searches and merge their hits.
 
     Parameters
@@ -161,7 +169,11 @@ def build_hit_record(message: MessageSummary, folder_names: dict[str, str]) -> d
     dict
         date, folder, from, subject, message_id, conversation_id, has_attachments.
     """
-    received = message.received.astimezone() if message.received and message.received.tzinfo else message.received
+    received = (
+        message.received.astimezone()
+        if message.received and message.received.tzinfo
+        else message.received
+    )
     return {
         "date": received.isoformat(timespec="seconds") if received else None,
         "folder": folder_names.get(message.folder_id, message.folder_id),
@@ -196,6 +208,8 @@ def format_hit_lines(hits: list[MessageSummary], folder_names: dict[str, str]) -
     for m in hits:
         clip = "@" if m.has_attachments else " "
         folder = folder_names.get(m.folder_id, m.folder_id or "?")
-        lines.append(f"{_format_date(m.received)}  {folder:<12.12}  {m.sender:<32.32} {clip} {m.subject}")
+        lines.append(
+            f"{_format_date(m.received)}  {folder:<12.12}  {m.sender:<32.32} {clip} {m.subject}"
+        )
         lines.append(f"    {m.internet_message_id or '(no Message-ID)'}")
     return lines

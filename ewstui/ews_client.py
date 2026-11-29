@@ -11,15 +11,17 @@ shapes the UI layer (app.py, widgets/*) should ever touch — this
 keeps `exchangelib` objects out of the widget code, so the demo
 backend in `demo_backend.py` can stand in for this module exactly.
 """
+
 from __future__ import annotations
 
 import functools
 import logging
 import mimetypes
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 
 from exchangelib import Account, EWSDateTime, EWSTimeZone, Message
 
@@ -30,7 +32,9 @@ def _is_dead_connection(e: Exception) -> bool:
     import requests
     from exchangelib.errors import ErrorTimeoutExpired
 
-    return isinstance(e, (ErrorTimeoutExpired, requests.exceptions.ConnectionError, requests.exceptions.Timeout))
+    return isinstance(
+        e, (ErrorTimeoutExpired, requests.exceptions.ConnectionError, requests.exceptions.Timeout)
+    )
 
 
 def retry_on_dead_connection(func):
@@ -40,6 +44,7 @@ def retry_on_dead_connection(func):
     writes (send, move, delete, ...): if the first attempt did reach the
     server, repeating it would do it twice.
     """
+
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
         try:
@@ -47,7 +52,9 @@ def retry_on_dead_connection(func):
         except Exception as e:
             if not _is_dead_connection(e):
                 raise
-            log.warning("%s: connection problem (%s), retrying once on a fresh connection", func.__name__, e)
+            log.warning(
+                "%s: connection problem (%s), retrying once on a fresh connection", func.__name__, e
+            )
             return func(*args, **kwargs)
 
     return wrapper
@@ -71,16 +78,34 @@ class FolderSummary:
 # folder (by folder class) and the F2 document-system integration folders.
 HIDDEN_FOLDER_CLASSES = ("IPF.Note.OutlookHomepage",)
 HIDDEN_FOLDER_NAMES = {
-    "sync issues", "conflicts", "local failures", "server failures", "conversation history",
-    "synkroniseringsfejl", "konflikter", "lokale fejl", "serverfejl", "samtaleoversigt",
+    "sync issues",
+    "conflicts",
+    "local failures",
+    "server failures",
+    "conversation history",
+    "synkroniseringsfejl",
+    "konflikter",
+    "lokale fejl",
+    "serverfejl",
+    "samtaleoversigt",
 }
 HIDDEN_FOLDER_PREFIXES = ("flyt til f2", "overført til f2")
 
 
 def _hidden_by_default(folder) -> bool:
-    from exchangelib.folders import Conflicts, ConversationHistory, LocalFailures, RSSFeeds, ServerFailures, SyncIssues
+    from exchangelib.folders import (
+        Conflicts,
+        ConversationHistory,
+        LocalFailures,
+        RSSFeeds,
+        ServerFailures,
+        SyncIssues,
+    )
 
-    if isinstance(folder, (SyncIssues, Conflicts, LocalFailures, ServerFailures, ConversationHistory, RSSFeeds)):
+    if isinstance(
+        folder,
+        (SyncIssues, Conflicts, LocalFailures, ServerFailures, ConversationHistory, RSSFeeds),
+    ):
         return True
     if (getattr(folder, "folder_class", None) or "").startswith(HIDDEN_FOLDER_CLASSES):
         return True
@@ -125,6 +150,7 @@ class MeetingInfo:
     `allows_new_time` is False when the organizer turned off proposals of
     a new time.
     """
+
     kind: str  # "invite" / "cancellation" / "response"
     start: datetime | None
     end: datetime | None
@@ -166,8 +192,8 @@ class AttachmentSummary:
     id: str
     name: str
     content_type: str
-    size: int              # bytes
-    is_file: bool           # False for embedded-item attachments (forwarded emails, etc.) — not downloadable in v1
+    size: int  # bytes
+    is_file: bool  # False for embedded-item attachments (forwarded emails, etc.) — not downloadable in v1
 
 
 @dataclass
@@ -175,6 +201,7 @@ class MovedMessage:
     """Where a message ended up after a move. EWS gives a moved item a
     new id, so this is what's needed to find it again (e.g. to undo).
     """
+
     folder_id: str
     message_id: str
 
@@ -182,6 +209,7 @@ class MovedMessage:
 @dataclass
 class Room:
     """A bookable meeting room: a display name and its mailbox address."""
+
     name: str
     email: str
 
@@ -189,6 +217,7 @@ class Room:
 class RoomMatch(NamedTuple):
     """A room search result; `source` is "room list" or "directory" (the
     latter can also be a person, so the UI shows where it came from)."""
+
     room: Room
     source: str
 
@@ -223,6 +252,7 @@ class RoomsDay:
     `work_hours` is your Outlook working day for that weekday, or None
     if the server didn't say (the UI then uses DEFAULT_WORK_HOURS).
     """
+
     day: date
     work_hours: tuple[time, time] | None
     rooms: list[RoomAvailability]
@@ -238,7 +268,12 @@ def _working_hours(view, day: date) -> tuple[time, time] | None:
     if view is None or isinstance(view, Exception):
         return None
     for period in getattr(view, "working_hours", None) or []:
-        if day.isoweekday() in (period.weekdays or []) and period.start and period.end and period.start < period.end:
+        if (
+            day.isoweekday() in (period.weekdays or [])
+            and period.start
+            and period.end
+            and period.start < period.end
+        ):
             return period.start, period.end
     return None
 
@@ -283,10 +318,13 @@ class EventSummary:
 @dataclass
 class EventDetail(EventSummary):
     """An event in full (CalendarClient.get_event)."""
+
     attendees: list[str] = field(default_factory=list)  # required, then optional
     resources: list[str] = field(default_factory=list)  # rooms
     body_text: str = ""
-    optional_attendees: list[str] = field(default_factory=list)  # the optional ones among `attendees`
+    optional_attendees: list[str] = field(
+        default_factory=list
+    )  # the optional ones among `attendees`
     # Address -> Exchange's response: Accept, Tentative, Decline,
     # NoResponseReceived, Organizer or Unknown (attendees and rooms).
     responses: dict[str, str] = field(default_factory=dict)
@@ -299,6 +337,7 @@ class EventDetail(EventSummary):
 # Mail folders don't only hold Messages: Drafts can hold unsent meeting
 # invites (CalendarItem), and other folders contacts, tasks, etc. Those
 # lack sender/is_read/to_recipients, so read fields defensively.
+
 
 def _email(mailbox) -> str:
     """Mailbox or Attendee (which wraps a Mailbox) -> address or name."""
@@ -412,7 +451,13 @@ def _names(item) -> dict[str, str]:
     rooms of a meeting)."""
     names = {}
     people = [getattr(item, a, None) for a in ("sender", "author", "organizer")]
-    for attr in ("to_recipients", "cc_recipients", "required_attendees", "optional_attendees", "resources"):
+    for attr in (
+        "to_recipients",
+        "cc_recipients",
+        "required_attendees",
+        "optional_attendees",
+        "resources",
+    ):
         people += getattr(item, attr, None) or []
     for person in people:
         mailbox = getattr(person, "mailbox", person)
@@ -437,7 +482,7 @@ def _to_local(value, tz) -> datetime:
 
 
 def _kind(item) -> str:
-    """"invite" / "cancellation" / "response" for meeting items, else "mail"."""
+    """ "invite" / "cancellation" / "response" for meeting items, else "mail"."""
     from exchangelib.items import MeetingCancellation, MeetingRequest, MeetingResponse
 
     if isinstance(item, MeetingRequest):
@@ -482,7 +527,9 @@ def _meeting(item, tz, calendar=None) -> MeetingInfo | None:
         is_all_day=bool(getattr(source, "is_all_day", False)),
         location=getattr(source, "location", None) or "",
         organizer=_email(getattr(source, "organizer", None)) or _sender(item),
-        is_recurring=bool(getattr(source, "is_recurring", False) or getattr(source, "recurrence", None)),
+        is_recurring=bool(
+            getattr(source, "is_recurring", False) or getattr(source, "recurrence", None)
+        ),
         my_response=getattr(item, "my_response_type", None) or "Unknown",
         is_out_of_date=bool(getattr(item, "is_out_of_date", False)),
         calendar_item_id=calendar_item_id,
@@ -491,7 +538,13 @@ def _meeting(item, tz, calendar=None) -> MeetingInfo | None:
 
 
 SUMMARY_FIELDS = (
-    "subject", "sender", "datetime_received", "is_read", "has_attachments", "conversation_id", "conversation_index",
+    "subject",
+    "sender",
+    "datetime_received",
+    "is_read",
+    "has_attachments",
+    "conversation_id",
+    "conversation_index",
     "message_id",
 )
 # find_in_conversations: conversations OR-ed together in one FindItem
@@ -614,7 +667,9 @@ class MailClient:
                 )
             )
             for child in folder.children:
-                if _is_mail_folder(child):  # not Calendar, Contacts, Tasks, Yammer, ... (nor their subfolders)
+                if _is_mail_folder(
+                    child
+                ):  # not Calendar, Contacts, Tasks, Yammer, ... (nor their subfolders)
                     walk(child, depth + 1, folder.id)
 
         # exchangelib caches the whole folder tree (and its counts) on the
@@ -667,7 +722,9 @@ class MailClient:
         return tuple(sorted({f.name for f in allowed} - {"mime_content"}))
 
     @retry_on_dead_connection
-    def list_messages(self, folder_id: str, offset: int = 0, limit: int | None = None) -> list[MessageSummary]:
+    def list_messages(
+        self, folder_id: str, offset: int = 0, limit: int | None = None
+    ) -> list[MessageSummary]:
         folder = self._folder_by_id(folder_id)
         limit = limit or self.page_size
         qs = folder.all().order_by("-datetime_received").only(*SUMMARY_FIELDS)
@@ -706,13 +763,19 @@ class MailClient:
         if not q:
             return []
         try:
-            found = list(self.account.protocol.resolve_names(names=[q], search_scope="ActiveDirectoryContacts"))
+            found = list(
+                self.account.protocol.resolve_names(
+                    names=[q], search_scope="ActiveDirectoryContacts"
+                )
+            )
         except Exception:  # noqa: BLE001 - "no results" can come back as an error
             log.info("directory lookup for %r failed", q, exc_info=True)
             return []
         out, seen = [], set()
         for mailbox in found:
-            email = getattr(mailbox, "email_address", None)  # errors (no results) come back as exceptions
+            email = getattr(
+                mailbox, "email_address", None
+            )  # errors (no results) come back as exceptions
             if email and email.casefold() not in seen:
                 seen.add(email.casefold())
                 out.append((getattr(mailbox, "name", None) or email, email))
@@ -750,8 +813,15 @@ class MailClient:
             meeting=_meeting(item, self.tz, getattr(self.account, "calendar", None)),
         )
 
-    def respond_to_invite(self, folder_id: str, message_id: str, response: str, note: str = "", send: bool = True,
-                          proposed: tuple[datetime, datetime] | None = None) -> None:
+    def respond_to_invite(
+        self,
+        folder_id: str,
+        message_id: str,
+        response: str,
+        note: str = "",
+        send: bool = True,
+        proposed: tuple[datetime, datetime] | None = None,
+    ) -> None:
         """Accept / tentatively accept / decline an invite (`response` is a
         key of INVITE_RESPONSES). With `send`, the organizer gets your
         response (with `note` as its text); without, it's only recorded in
@@ -770,14 +840,20 @@ class MailClient:
                 "proposed_start": EWSDateTime.from_datetime(proposed[0]).astimezone(self.tz),
                 "proposed_end": EWSDateTime.from_datetime(proposed[1]).astimezone(self.tz),
             }
-        respond(message_disposition=SEND_AND_SAVE_COPY if send else SAVE_ONLY, body=note or None, **extra)
+        respond(
+            message_disposition=SEND_AND_SAVE_COPY if send else SAVE_ONLY,
+            body=note or None,
+            **extra,
+        )
 
     def remove_cancelled_meeting(self, folder_id: str, message_id: str) -> bool:
         """Delete (to Deleted Items) the calendar entry of a cancelled
         meeting. False if there was none left to remove."""
         from exchangelib.errors import ErrorItemNotFound
 
-        item = self._get_item(self._folder_by_id(folder_id), message_id, "associated_calendar_item_id")
+        item = self._get_item(
+            self._folder_by_id(folder_id), message_id, "associated_calendar_item_id"
+        )
         calendar_item = getattr(item, "associated_calendar_item_id", None)
         if calendar_item is None:
             return False
@@ -788,7 +864,9 @@ class MailClient:
         return True
 
     @retry_on_dead_connection
-    def find_message(self, internet_message_id: str, hint_folder_id: str | None = None) -> MovedMessage | None:
+    def find_message(
+        self, internet_message_id: str, hint_folder_id: str | None = None
+    ) -> MovedMessage | None:
         """Where a message is now, by its Internet Message-ID (which, unlike
         the EWS id, survives moves). Looks in `hint_folder_id` first, then
         all mail folders in one FindItem request. None if it's nowhere.
@@ -797,17 +875,27 @@ class MailClient:
 
         def first(queryset):
             item = next(iter(queryset.only("parent_folder_id")[:1]), None)
-            return MovedMessage(folder_id=item.parent_folder_id.id, message_id=item.id) if item else None
+            return (
+                MovedMessage(folder_id=item.parent_folder_id.id, message_id=item.id)
+                if item
+                else None
+            )
 
         if hint_folder_id:
             try:
-                found = first(self._folder_by_id(hint_folder_id).filter(message_id=internet_message_id))
+                found = first(
+                    self._folder_by_id(hint_folder_id).filter(message_id=internet_message_id)
+                )
             except KeyError:
                 found = None
             if found:
                 return found
         folders = [f for f in self._all_folders() if _is_mail_folder(f)]
-        return first(FolderCollection(account=self.account, folders=folders).filter(message_id=internet_message_id))
+        return first(
+            FolderCollection(account=self.account, folders=folders).filter(
+                message_id=internet_message_id
+            )
+        )
 
     @retry_on_dead_connection
     def find_conversation(self, conversation_id: str) -> list[MessageSummary]:
@@ -838,11 +926,14 @@ class MailClient:
             .only(*SUMMARY_FIELDS, "parent_folder_id")
         )
         found = [_summary(item, item.parent_folder_id.id) for item in qs]
-        return sorted(found, key=lambda m: m.received.timestamp() if m.received else 0, reverse=True)
+        return sorted(
+            found, key=lambda m: m.received.timestamp() if m.received else 0, reverse=True
+        )
 
     @retry_on_dead_connection
-    def find_in_conversations(self, folder_id: str, conversation_ids: list[str],
-                              since: datetime | None = None) -> list[MessageSummary]:
+    def find_in_conversations(
+        self, folder_id: str, conversation_ids: list[str], since: datetime | None = None
+    ) -> list[MessageSummary]:
         """Find the emails of some conversations in one folder.
 
         For ``export --with-sent``: your replies in Sent Items, found with
@@ -874,14 +965,21 @@ class MailClient:
         found = {}
         for start in range(0, len(ids), CONVERSATION_BATCH):
             # One flat OR (a | b | c would nest each OR inside the next).
-            restriction = Q(*(Q(conversation_id=ConversationId(id=c)) for c in ids[start:start + CONVERSATION_BATCH]),
-                            conn_type=Q.OR)
+            restriction = Q(
+                *(
+                    Q(conversation_id=ConversationId(id=c))
+                    for c in ids[start : start + CONVERSATION_BATCH]
+                ),
+                conn_type=Q.OR,
+            )
             qs = folder.filter(restriction)
             if since is not None:
                 qs = qs.filter(datetime_received__gte=since)
             for item in qs.only(*SUMMARY_FIELDS):
                 found.setdefault(item.id, _summary(item, folder.id))
-        return sorted(found.values(), key=lambda m: m.received.timestamp() if m.received else 0, reverse=True)
+        return sorted(
+            found.values(), key=lambda m: m.received.timestamp() if m.received else 0, reverse=True
+        )
 
     def _all_folders(self) -> list:
         out, stack = [], list(self.account.msg_folder_root.children)
@@ -967,8 +1065,14 @@ class MailClient:
         return out
 
     @retry_on_dead_connection
-    def save_attachment(self, folder_id: str, message_id: str, attachment_id: str, dest_dir: Path,
-                        progress: ProgressCallback | None = None) -> Path:
+    def save_attachment(
+        self,
+        folder_id: str,
+        message_id: str,
+        attachment_id: str,
+        dest_dir: Path,
+        progress: ProgressCallback | None = None,
+    ) -> Path:
         """Download one file attachment into `dest_dir` (a unique name, so
         nothing is overwritten). Streamed to disk in chunks, calling
         `progress(bytes_done, bytes_total)` as it goes; a failed download
@@ -979,13 +1083,20 @@ class MailClient:
         folder = self._folder_by_id(folder_id)
         item = self._get_item(folder, message_id, "attachments")
         match = next(
-            (a for a in (item.attachments or []) if (a.attachment_id and a.attachment_id.id == attachment_id) or a.name == attachment_id),
+            (
+                a
+                for a in (item.attachments or [])
+                if (a.attachment_id and a.attachment_id.id == attachment_id)
+                or a.name == attachment_id
+            ),
             None,
         )
         if match is None:
             raise LookupError(f"No attachment with id {attachment_id!r} on this message")
         if not isinstance(match, FileAttachment):
-            raise NotImplementedError("This is an embedded item attachment (e.g. a forwarded email), not a file — not downloadable yet")
+            raise NotImplementedError(
+                "This is an embedded item attachment (e.g. a forwarded email), not a file — not downloadable yet"
+            )
 
         dest_dir = Path(dest_dir)
         dest_dir.mkdir(parents=True, exist_ok=True)
@@ -1004,8 +1115,14 @@ class MailClient:
             raise
         return dest_path
 
-    def send_mail(self, to: list[str], subject: str, body: str, cc: list[str] | None = None,
-                  attachments: list[Path] | None = None) -> None:
+    def send_mail(
+        self,
+        to: list[str],
+        subject: str,
+        body: str,
+        cc: list[str] | None = None,
+        attachments: list[Path] | None = None,
+    ) -> None:
         """Send a new email (keeping a copy in Sent Items), with the files
         in `attachments` attached."""
         msg = Message(
@@ -1020,8 +1137,14 @@ class MailClient:
             msg.attach(build_file_attachment(path))
         msg.send_and_save()  # sends and keeps a copy in Sent Items
 
-    def save_draft(self, to: list[str], subject: str, body: str, cc: list[str] | None = None,
-                   attachments: list[Path] | None = None) -> None:
+    def save_draft(
+        self,
+        to: list[str],
+        subject: str,
+        body: str,
+        cc: list[str] | None = None,
+        attachments: list[Path] | None = None,
+    ) -> None:
         """An unsent new email, saved to Drafts (Esc in the compose view),
         with the files in `attachments` attached."""
         msg = Message(
@@ -1084,7 +1207,9 @@ class MailClient:
             # Attaching changed the draft's changekey: send the current one.
             self.account.drafts.get(id=draft.id).send(save_copy=True)
 
-    def _updated_draft(self, folder_id: str, message_id: str, to: list[str], cc: list[str], subject: str, body: str):
+    def _updated_draft(
+        self, folder_id: str, message_id: str, to: list[str], cc: list[str], subject: str, body: str
+    ):
         item = self._get_item(self._folder_by_id(folder_id), message_id)
         item.to_recipients = to or None
         item.cc_recipients = cc or None
@@ -1093,28 +1218,45 @@ class MailClient:
         item.save(update_fields=["to_recipients", "cc_recipients", "subject", "body"])
         return item
 
-    def update_draft(self, folder_id: str, message_id: str, to: list[str], cc: list[str], subject: str,
-                     body: str) -> None:
+    def update_draft(
+        self, folder_id: str, message_id: str, to: list[str], cc: list[str], subject: str, body: str
+    ) -> None:
         """A draft edited in the compose view (Esc): the same draft, updated
         (a draft reply stays a reply)."""
         self._updated_draft(folder_id, message_id, to, cc, subject, body)
 
-    def send_draft(self, folder_id: str, message_id: str, to: list[str], cc: list[str], subject: str,
-                   body: str) -> None:
+    def send_draft(
+        self, folder_id: str, message_id: str, to: list[str], cc: list[str], subject: str, body: str
+    ) -> None:
         """Send a draft as edited (Ctrl+S): Exchange sends it, keeps a copy
         in Sent Items and removes the draft."""
         self._updated_draft(folder_id, message_id, to, cc, subject, body).send(save_copy=True)
 
     @staticmethod
-    def _create_reply(item, subject: str, body, to: list[str] | None, cc: list[str] | None, reply_all: bool):
+    def _create_reply(
+        item, subject: str, body, to: list[str] | None, cc: list[str] | None, reply_all: bool
+    ):
         """Return Exchange's reply (not yet saved or sent) to `item`: to `to`
         and `cc` as written, or, with neither, to whom Exchange picks."""
         if not to and not cc:
-            return item.create_reply_all(subject=subject, body=body) if reply_all else item.create_reply(subject=subject, body=body)
-        return item.create_reply(subject=subject, body=body, to_recipients=to or None, cc_recipients=cc or None)
+            return (
+                item.create_reply_all(subject=subject, body=body)
+                if reply_all
+                else item.create_reply(subject=subject, body=body)
+            )
+        return item.create_reply(
+            subject=subject, body=body, to_recipients=to or None, cc_recipients=cc or None
+        )
 
-    def _save_reply_with_full_body(self, item, subject: str, body: str, to: list[str] | None,
-                                   cc: list[str] | None, reply_all: bool):
+    def _save_reply_with_full_body(
+        self,
+        item,
+        subject: str,
+        body: str,
+        to: list[str] | None,
+        cc: list[str] | None,
+        reply_all: bool,
+    ):
         """Save a reply draft whose body is exactly `body`, nothing added.
 
         Exchange adds the original below a reply's text when it creates the
@@ -1127,15 +1269,24 @@ class MailClient:
         Message
             The saved draft.
         """
-        draft = self._save_as_draft(self._create_reply(item, subject, build_html_body(""), to, cc, reply_all))
+        draft = self._save_as_draft(
+            self._create_reply(item, subject, build_html_body(""), to, cc, reply_all)
+        )
         draft.body = build_html_body(body)
         draft.save(update_fields=["body"])
         return draft
 
     def save_reply_draft(
-        self, folder_id: str, message_id: str, subject: str, body: str,
-        to: list[str] | None = None, reply_all: bool = False, cc: list[str] | None = None,
-        full_body: bool = False, attachments: list[Path] | None = None,
+        self,
+        folder_id: str,
+        message_id: str,
+        subject: str,
+        body: str,
+        to: list[str] | None = None,
+        reply_all: bool = False,
+        cc: list[str] | None = None,
+        full_body: bool = False,
+        attachments: list[Path] | None = None,
     ) -> None:
         """An unsent reply, saved to Drafts — still a reply to the email
         (Outlook/OWA show it threaded and send it as a reply), to the
@@ -1194,29 +1345,54 @@ class MailClient:
             return
         item.reply(subject=subject, body=body, to_recipients=to or None, cc_recipients=cc or None)
 
-    def forward(self, folder_id: str, message_id: str, subject: str, body: str, to: list[str],
-                cc: list[str] | None = None, attachments: list[Path] | None = None) -> None:
+    def forward(
+        self,
+        folder_id: str,
+        message_id: str,
+        subject: str,
+        body: str,
+        to: list[str],
+        cc: list[str] | None = None,
+        attachments: list[Path] | None = None,
+    ) -> None:
         """Forwarded to `to` / `cc`: `body` on top, and Exchange puts the
         original below it (its From / Sent / To / Subject header and text)
         with its attachments, plus the files in `attachments` (attached to
         a draft first, then sent)."""
         item = self._get_item(self._folder_by_id(folder_id), message_id)
         if attachments:
-            created = item.create_forward(subject=subject, body=build_html_body(body), to_recipients=to,
-                                          cc_recipients=cc or None)
+            created = item.create_forward(
+                subject=subject,
+                body=build_html_body(body),
+                to_recipients=to,
+                cc_recipients=cc or None,
+            )
             self._attach_and_finish(self._save_as_draft(created), attachments, send=True)
             return
-        item.forward(subject=subject, body=build_html_body(body), to_recipients=to, cc_recipients=cc or None)
+        item.forward(
+            subject=subject, body=build_html_body(body), to_recipients=to, cc_recipients=cc or None
+        )
 
-    def save_forward_draft(self, folder_id: str, message_id: str, subject: str, body: str,
-                           to: list[str] | None = None, cc: list[str] | None = None,
-                           attachments: list[Path] | None = None) -> None:
+    def save_forward_draft(
+        self,
+        folder_id: str,
+        message_id: str,
+        subject: str,
+        body: str,
+        to: list[str] | None = None,
+        cc: list[str] | None = None,
+        attachments: list[Path] | None = None,
+    ) -> None:
         """An unsent forward, saved to Drafts — the original and its
         attachments stay with it (see forward), plus the files in
         `attachments`."""
         item = self._get_item(self._folder_by_id(folder_id), message_id)
-        created = item.create_forward(subject=subject, body=build_html_body(body), to_recipients=to or None,
-                                      cc_recipients=cc or None)
+        created = item.create_forward(
+            subject=subject,
+            body=build_html_body(body),
+            to_recipients=to or None,
+            cc_recipients=cc or None,
+        )
         if attachments:
             self._attach_and_finish(self._save_as_draft(created), attachments, send=False)
             return
@@ -1229,9 +1405,20 @@ class MailClient:
 
 
 EVENT_DETAIL_FIELDS = (
-    "subject", "start", "end", "location", "organizer", "is_all_day", "legacy_free_busy_status",
-    "required_attendees", "optional_attendees", "resources", "text_body", "my_response_type",
-    "is_meeting", "allow_new_time_proposal",
+    "subject",
+    "start",
+    "end",
+    "location",
+    "organizer",
+    "is_all_day",
+    "legacy_free_busy_status",
+    "required_attendees",
+    "optional_attendees",
+    "resources",
+    "text_body",
+    "my_response_type",
+    "is_meeting",
+    "allow_new_time_proposal",
 )
 
 
@@ -1241,7 +1428,9 @@ class CalendarClient:
     def __init__(self, account: Account):
         self.account = account
         self.tz = EWSTimeZone.localzone()
-        self._room_directory: list[Room] | None = None  # all rooms in the org's room lists, fetched once
+        self._room_directory: list[Room] | None = (
+            None  # all rooms in the org's room lists, fetched once
+        )
 
     @retry_on_dead_connection
     def search_rooms(self, query: str) -> list[RoomMatch]:
@@ -1258,12 +1447,18 @@ class CalendarClient:
             if needle in room.name.casefold() or needle in room.email.casefold():
                 matches.setdefault(room.email.casefold(), RoomMatch(room, "room list"))
         try:
-            found = list(self.account.protocol.resolve_names(names=[query.strip()], search_scope="ActiveDirectory"))
+            found = list(
+                self.account.protocol.resolve_names(
+                    names=[query.strip()], search_scope="ActiveDirectory"
+                )
+            )
         except Exception:  # noqa: BLE001 - no directory hits is not an error for the user
             log.info("directory search for %r failed", query, exc_info=True)
             found = []
         for mailbox in found:
-            email = getattr(mailbox, "email_address", None)  # errors (no results) come back as exceptions
+            email = getattr(
+                mailbox, "email_address", None
+            )  # errors (no results) come back as exceptions
             if email:
                 room = Room(name=mailbox.name or email, email=email)
                 matches.setdefault(email.casefold(), RoomMatch(room, "directory"))
@@ -1286,7 +1481,13 @@ class CalendarClient:
         start_ews = EWSDateTime.from_datetime(start).astimezone(self.tz)
         end_ews = EWSDateTime.from_datetime(end).astimezone(self.tz)
         qs = self.account.calendar.view(start=start_ews, end=end_ews).only(
-            "subject", "start", "end", "location", "organizer", "is_all_day", "legacy_free_busy_status"
+            "subject",
+            "start",
+            "end",
+            "location",
+            "organizer",
+            "is_all_day",
+            "legacy_free_busy_status",
         )
         out = []
         for item in qs:
@@ -1330,12 +1531,17 @@ class CalendarClient:
         results = []
         for room, view in zip(rooms, room_views):
             r = availability_from_view(room, view, start_ews, end_ews)
-            r.busy = [b._replace(start=_to_local(b.start, self.tz), end=_to_local(b.end, self.tz)) for b in r.busy]
+            r.busy = [
+                b._replace(start=_to_local(b.start, self.tz), end=_to_local(b.end, self.tz))
+                for b in r.busy
+            ]
             results.append(r)
         return RoomsDay(day=day, work_hours=_working_hours(own, day), rooms=results)
 
     @retry_on_dead_connection
-    def people_free_busy(self, emails: list[str], start: datetime, end: datetime) -> list[RoomAvailability]:
+    def people_free_busy(
+        self, emails: list[str], start: datetime, end: datetime
+    ) -> list[RoomAvailability]:
         """Whether each address is free over [start, end), in one EWS
         GetUserAvailability call (asked for the whole days around it),
         with the busy times overlapping it — for inviting people. Needs no
@@ -1344,7 +1550,9 @@ class CalendarClient:
         if not emails:
             return []
         first = datetime.combine(start.date(), time.min)
-        last = datetime.combine(max(start, end - timedelta(microseconds=1)).date(), time.min) + timedelta(days=1)
+        last = datetime.combine(
+            max(start, end - timedelta(microseconds=1)).date(), time.min
+        ) + timedelta(days=1)
         views = self.account.protocol.get_free_busy_info(
             accounts=[(email, "Required", False) for email in emails],
             start=EWSDateTime.from_datetime(first).astimezone(self.tz),
@@ -1356,7 +1564,10 @@ class CalendarClient:
         results = []
         for email, view in zip(emails, views):
             r = availability_from_view(Room(name=email, email=email), view, start_ews, end_ews)
-            r.busy = [b._replace(start=_to_local(b.start, self.tz), end=_to_local(b.end, self.tz)) for b in r.busy]
+            r.busy = [
+                b._replace(start=_to_local(b.start, self.tz), end=_to_local(b.end, self.tz))
+                for b in r.busy
+            ]
             results.append(r)
         return results
 
@@ -1382,7 +1593,11 @@ class CalendarClient:
         from exchangelib.items import SEND_TO_ALL_AND_SAVE_COPY
 
         if is_all_day:
-            when = {"start": EWSDate.from_date(start.date()), "end": EWSDate.from_date(end.date()), "is_all_day": True}
+            when = {
+                "start": EWSDate.from_date(start.date()),
+                "end": EWSDate.from_date(end.date()),
+                "is_all_day": True,
+            }
         else:
             when = {
                 "start": EWSDateTime.from_datetime(start).astimezone(self.tz),
@@ -1396,8 +1611,12 @@ class CalendarClient:
             body=body,
             **when,
         )
+
         def invitees(addresses):
-            return [Attendee(mailbox=Mailbox(email_address=email), response_type="Unknown") for email in addresses]
+            return [
+                Attendee(mailbox=Mailbox(email_address=email), response_type="Unknown")
+                for email in addresses
+            ]
 
         if attendees:
             item.required_attendees = invitees(attendees)
@@ -1424,7 +1643,8 @@ class CalendarClient:
             organizer=_email(item.organizer),
             is_all_day=bool(item.is_all_day),
             show_as=getattr(item, "legacy_free_busy_status", None) or "Busy",
-            attendees=_addresses(item, "required_attendees") + _addresses(item, "optional_attendees"),
+            attendees=_addresses(item, "required_attendees")
+            + _addresses(item, "optional_attendees"),
             resources=_addresses(item, "resources"),
             body_text=getattr(item, "text_body", None) or "",
             optional_attendees=_addresses(item, "optional_attendees"),
@@ -1435,8 +1655,14 @@ class CalendarClient:
             allows_new_time=getattr(item, "allow_new_time_proposal", None) is not False,
         )
 
-    def respond_to_event(self, event_id: str, response: str, note: str = "", send: bool = True,
-                         proposed: tuple[datetime, datetime] | None = None) -> None:
+    def respond_to_event(
+        self,
+        event_id: str,
+        response: str,
+        note: str = "",
+        send: bool = True,
+        proposed: tuple[datetime, datetime] | None = None,
+    ) -> None:
         """Answer a meeting in your calendar: accept, tentatively accept or
         decline it (`response` is a key of INVITE_RESPONSES), also one
         answered before. As with an invite in the mail: with `send` the
@@ -1469,7 +1695,9 @@ class CalendarClient:
                 "proposed_end": EWSDateTime.from_datetime(proposed[1]).astimezone(self.tz),
             }
         getattr(item, INVITE_RESPONSES[response])(
-            message_disposition=SEND_AND_SAVE_COPY if send else SAVE_ONLY, body=note or None, **extra
+            message_disposition=SEND_AND_SAVE_COPY if send else SAVE_ONLY,
+            body=note or None,
+            **extra,
         )
 
     def delete_event(self, event_id: str) -> None:

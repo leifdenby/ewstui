@@ -1,4 +1,5 @@
 """/ : search the current folder (message list) or all folders (folder pane)."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -21,7 +22,16 @@ def quick_search(monkeypatch):
 
 
 def make_app(tmp_path, mail=None, page_size=50) -> EwstuiApp:
-    cfg = config_from_args(["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "todo.txt"), "--page-size", str(page_size)])
+    cfg = config_from_args(
+        [
+            "--demo",
+            "--no-date-groups",
+            "--priority-file",
+            str(tmp_path / "todo.txt"),
+            "--page-size",
+            str(page_size),
+        ]
+    )
     return EwstuiApp(mail or DemoMailClient(), DemoCalendarClient(), cfg)
 
 
@@ -60,8 +70,13 @@ async def test_search_this_folder_as_you_type(tmp_path):
 async def test_exchange_finds_older_emails_and_text_matches(tmp_path):
     mail = DemoMailClient(page_size=4)
     old = MessageDetail(
-        id="old1", changekey="c", subject="Minutes", sender="secretary@corp.example",
-        received=datetime.now() - timedelta(days=200), is_read=True, has_attachments=False,
+        id="old1",
+        changekey="c",
+        subject="Minutes",
+        sender="secretary@corp.example",
+        received=datetime.now() - timedelta(days=200),
+        is_read=True,
+        has_attachments=False,
         body_text="We discussed the kangaroo budget at length.",
     )
     mail._messages["inbox"].append(old)  # beyond the first page: not loaded

@@ -31,7 +31,9 @@ def test_macos_uses_open(monkeypatch, popen):
 
 def test_linux_uses_xdg_open(monkeypatch, popen):
     monkeypatch.setattr(opener.sys, "platform", "linux")
-    monkeypatch.setattr(opener.shutil, "which", lambda name: "/usr/bin/xdg-open" if name == "xdg-open" else None)
+    monkeypatch.setattr(
+        opener.shutil, "which", lambda name: "/usr/bin/xdg-open" if name == "xdg-open" else None
+    )
     opener.open_with_default_app(FILE)
     assert popen[0][0] == ["/usr/bin/xdg-open", str(FILE)]
 
@@ -71,7 +73,10 @@ def test_macos_default_dir_is_per_account(monkeypatch):
     monkeypatch.setattr(opener.sys, "platform", "darwin")
     downloads = Path.home() / "Downloads"
     assert opener.default_attachment_dir("dmi", "lcd@dmi.dk") == downloads / "Attachments" / "dmi"
-    assert opener.default_attachment_dir(None, "lcd@dmi.dk") == downloads / "Attachments" / "lcd@dmi.dk"
+    assert (
+        opener.default_attachment_dir(None, "lcd@dmi.dk")
+        == downloads / "Attachments" / "lcd@dmi.dk"
+    )
     assert opener.default_attachment_dir(None, None) == downloads / "Attachments" / "default"
 
 
@@ -83,7 +88,10 @@ def test_account_name_cannot_escape_the_attachments_dir(monkeypatch):
 
 def test_other_platforms_keep_old_default(monkeypatch):
     monkeypatch.setattr(opener.sys, "platform", "linux")
-    assert opener.default_attachment_dir("dmi", "x@y") == Path.home() / "Downloads" / "ewstui-attachments"
+    assert (
+        opener.default_attachment_dir("dmi", "x@y")
+        == Path.home() / "Downloads" / "ewstui-attachments"
+    )
 
 
 def test_config_uses_account_name_and_explicit_dir_wins(monkeypatch, tmp_path):

@@ -1,5 +1,6 @@
 """The email header in the reading pane: names, aligned labels, long To/Cc
 lists folded to "+N more" that e (or a click) unfolds."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -19,8 +20,16 @@ NAMES = {a: f"Person Number{i}" for i, a in enumerate(PEOPLE)}
 
 def detail(**kw) -> MessageDetail:
     base = dict(
-        id="x", changekey="c", subject="Hello", sender="boss@corp.example", received=datetime(2026, 9, 25, 13, 22),
-        is_read=True, has_attachments=False, to=list(PEOPLE), cc=[], body_text="body",
+        id="x",
+        changekey="c",
+        subject="Hello",
+        sender="boss@corp.example",
+        received=datetime(2026, 9, 25, 13, 22),
+        is_read=True,
+        has_attachments=False,
+        to=list(PEOPLE),
+        cc=[],
+        body_text="body",
         names={**NAMES, "boss@corp.example": "The Boss"},
     )
     return MessageDetail(**{**base, **kw})
@@ -84,13 +93,17 @@ def test_brackets_in_the_email_are_text_not_markup():
 def test_names_come_from_the_exchange_mailboxes():
     item = Message(
         sender=Mailbox(email_address="boss@corp.example", name="The Boss"),
-        to_recipients=[Mailbox(email_address="a@corp.example", name="Anna"), Mailbox(email_address="b@corp.example")],
+        to_recipients=[
+            Mailbox(email_address="a@corp.example", name="Anna"),
+            Mailbox(email_address="b@corp.example"),
+        ],
         cc_recipients=[Mailbox(email_address="c@corp.example", name="c@corp.example")],
     )
     assert _names(item) == {"boss@corp.example": "The Boss", "a@corp.example": "Anna"}
 
 
 # -- in the app -----------------------------------------------------------
+
 
 def make_app(tmp_path) -> EwstuiApp:
     cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt")])

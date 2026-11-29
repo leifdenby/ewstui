@@ -15,7 +15,6 @@ from ..ews_client import MessageSummary
 from ..search import rank
 from ..threads import build_threads, topic, tree_rows
 
-
 MEETING_TAGS = {"invite": "invite · ", "cancellation": "cancelled · "}
 # Keep this share of the visible rows in view above and below the cursor.
 SCROLL_MARGIN_FRACTION = 0.25
@@ -182,7 +181,9 @@ class MessageTable(DataTable):
         # What each row is, top to bottom: a message id, or None for a separator.
         self._row_ids: list[str | None] = []
         self._messages, self._by_id = [], {}
-        self._priorities: dict[str, str | None] = {}  # message id -> priority letter (see _pri_cell)
+        self._priorities: dict[
+            str, str | None
+        ] = {}  # message id -> priority letter (see _pri_cell)
         # F: hide emails that have a priority letter (A-Z); those not on the
         # list and those on it without a priority yet ("-") stay.
         self.unprioritized_only = False
@@ -231,7 +232,9 @@ class MessageTable(DataTable):
         None
         """
         self._priorities = dict(priorities)
-        if self.unprioritized_only and any(self._is_prioritized(mid) for mid in self._row_ids if mid):
+        if self.unprioritized_only and any(
+            self._is_prioritized(mid) for mid in self._row_ids if mid
+        ):
             self._refill_keeping_place()
             return
         for m in self._messages:
@@ -425,7 +428,9 @@ class MessageTable(DataTable):
                 show = i == 0 or not prefix or topic(m.subject) != thread.topic
                 self._add_message_row(m, prefix + (m.subject if show else ""))
 
-    def _add_separator_if_new_group(self, m: MessageSummary, group: str | None, today: date) -> str | None:
+    def _add_separator_if_new_group(
+        self, m: MessageSummary, group: str | None, today: date
+    ) -> str | None:
         """Add a separator row ("Today", "Yesterday", ...) above `m` if it
         falls in a different date group than the rows before it.
 
@@ -464,7 +469,9 @@ class MessageTable(DataTable):
         tag = MEETING_TAGS.get(getattr(m, "kind", "mail"))
         if tag:  # invites and cancellations: after any tree guide, before the subject
             guide = subject[: len(subject) - len(subject.lstrip("│├└┌─ "))]
-            subject = Text.assemble(guide, (tag, "dim"), subject[len(guide):], end="", no_wrap=True)
+            subject = Text.assemble(
+                guide, (tag, "dim"), subject[len(guide) :], end="", no_wrap=True
+            )
         cells = (flag, self._pri_cell(m.id), _fmt_when(m.received), m.sender, subject)
         self._row_cells[m.id] = cells
         self._row_ids.append(m.id)
@@ -594,7 +601,9 @@ class MessageTable(DataTable):
             if cells is None:
                 continue
             for column_key, value in zip(list(self.columns), cells):
-                shown = Text(str(value), style=f"bold on {colour}") if message_id in wanted else value
+                shown = (
+                    Text(str(value), style=f"bold on {colour}") if message_id in wanted else value
+                )
                 try:
                     self.update_cell(message_id, column_key, shown)
                 except (CellDoesNotExist, RowDoesNotExist, KeyError):
@@ -633,7 +642,9 @@ class MessageTable(DataTable):
         fixed = self._get_fixed_offset()
         _, y, width, height = self._get_row_region(self.cursor_row)
         margin = self.scroll_margin()
-        region = Region(int(self.scroll_x) + fixed.left, y - margin, width - fixed.left, height + 2 * margin)
+        region = Region(
+            int(self.scroll_x) + fixed.left, y - margin, width - fixed.left, height + 2 * margin
+        )
         self.scroll_to_region(region, animate=animate, spacing=fixed, force=True)
 
     def keep_scroll(self, scroll_y: float) -> None:
@@ -799,7 +810,11 @@ class MessageTable(DataTable):
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         # Used by the app to drive the preview pane as you move j/k
         # through the list (mutt/aerc-style live preview).
-        if event.row_key is not None and event.row_key.value and not event.row_key.value.startswith("day:"):
+        if (
+            event.row_key is not None
+            and event.row_key.value
+            and not event.row_key.value.startswith("day:")
+        ):
             self.post_message(self.MessageOpened(event.row_key.value))
         if self._anchor is not None:  # j/k grow or shrink the selection
             self._paint()

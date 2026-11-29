@@ -8,6 +8,7 @@ message list already has: Exchange changes it whenever the item changes
 just means "fetch again". Memory only, for the session: nothing is written
 to disk.
 """
+
 from __future__ import annotations
 
 from collections import OrderedDict

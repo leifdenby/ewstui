@@ -1,4 +1,5 @@
 """`ewstui draft`: emails written in a file, saved to Drafts or sent."""
+
 from __future__ import annotations
 
 import io
@@ -43,25 +44,41 @@ def test_header_block_fields_and_list_continuations() -> None:
     assert spec.body == "Body"
 
 
-@pytest.mark.parametrize("text, message", [
-    ("---\nto: a@x\nBody\n", "no closing"),
-    ("---\nbcc: a@x\n---\nBody\n", "expected one of"),
-    ("---\nto: a@x\nto: b@x\n---\nBody\n", "twice"),
-    ("---\nreply-all: maybe\n---\nBody\n", "yes or no"),
-])
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("---\nto: a@x\nBody\n", "no closing"),
+        ("---\nbcc: a@x\n---\nBody\n", "expected one of"),
+        ("---\nto: a@x\nto: b@x\n---\nBody\n", "twice"),
+        ("---\nreply-all: maybe\n---\nBody\n", "yes or no"),
+    ],
+)
 def test_malformed_header_blocks(text: str, message: str) -> None:
     with pytest.raises(cli_draft.DraftError, match=message):
         cli_draft.parse_draft(text)
 
 
-@pytest.mark.parametrize("spec, send, message", [
-    (cli_draft.DraftSpec(body="x", subject="s", in_reply_to="<a>", forward="<b>"), False, "not both"),
-    (cli_draft.DraftSpec(body="x", subject="s", reply_all=True), False, "only go with in-reply-to"),
-    (cli_draft.DraftSpec(subject="s", to=["a@x"]), False, "no text"),
-    (cli_draft.DraftSpec(body="x", to=["a@x"]), False, "needs a subject"),
-    (cli_draft.DraftSpec(body="x", subject="s"), True, "who to"),
-])
-def test_check_refuses_what_cant_be_right(spec: cli_draft.DraftSpec, send: bool, message: str) -> None:
+@pytest.mark.parametrize(
+    "spec, send, message",
+    [
+        (
+            cli_draft.DraftSpec(body="x", subject="s", in_reply_to="<a>", forward="<b>"),
+            False,
+            "not both",
+        ),
+        (
+            cli_draft.DraftSpec(body="x", subject="s", reply_all=True),
+            False,
+            "only go with in-reply-to",
+        ),
+        (cli_draft.DraftSpec(subject="s", to=["a@x"]), False, "no text"),
+        (cli_draft.DraftSpec(body="x", to=["a@x"]), False, "needs a subject"),
+        (cli_draft.DraftSpec(body="x", subject="s"), True, "who to"),
+    ],
+)
+def test_check_refuses_what_cant_be_right(
+    spec: cli_draft.DraftSpec, send: bool, message: str
+) -> None:
     with pytest.raises(cli_draft.DraftError, match=message):
         cli_draft.check_draft(spec, send)
 
@@ -87,25 +104,41 @@ def test_reply_sent_without_quote_is_exactly_the_body() -> None:
     client = DemoMailClient()
     spec = cli_draft.DraftSpec(body="Yes.", in_reply_to="<m1@demo.corp.example>", quote=False)
     cli_draft.submit_draft(client, spec, send=True, me="you@corp.example")
-    assert client.sent == [{"in_reply_to": "m1", "to": ["finance@corp.example"], "cc": [],
-                            "subject": "Re: Q3 budget review", "body": "Yes.", "reply_all": False,
-                            "full_body": True}]
+    assert client.sent == [
+        {
+            "in_reply_to": "m1",
+            "to": ["finance@corp.example"],
+            "cc": [],
+            "subject": "Re: Q3 budget review",
+            "body": "Yes.",
+            "reply_all": False,
+            "full_body": True,
+        }
+    ]
 
 
 def test_forward_draft_and_new_email_sent() -> None:
     client = DemoMailClient()
-    fwd = cli_draft.DraftSpec(body="FYI", forward="<m1@demo.corp.example>", to=["boss@corp.example"])
+    fwd = cli_draft.DraftSpec(
+        body="FYI", forward="<m1@demo.corp.example>", to=["boss@corp.example"]
+    )
     result = cli_draft.submit_draft(client, fwd)
     assert result.subject == "Fwd: Q3 budget review"
     assert client.list_messages("drafts")[0].subject == "Fwd: Q3 budget review"
-    new = cli_draft.DraftSpec(body="Hi", subject="Hello", to=["a@corp.example"], cc=["b@corp.example"])
+    new = cli_draft.DraftSpec(
+        body="Hi", subject="Hello", to=["a@corp.example"], cc=["b@corp.example"]
+    )
     cli_draft.submit_draft(client, new, send=True)
-    assert client.sent == [{"to": ["a@corp.example"], "subject": "Hello", "body": "Hi", "cc": ["b@corp.example"]}]
+    assert client.sent == [
+        {"to": ["a@corp.example"], "subject": "Hello", "body": "Hi", "cc": ["b@corp.example"]}
+    ]
 
 
 def test_unknown_message_id_is_an_error() -> None:
     with pytest.raises(cli_draft.DraftError, match="no email with Message-ID <nope@x>"):
-        cli_draft.submit_draft(DemoMailClient(), cli_draft.DraftSpec(body="x", in_reply_to="<nope@x>"))
+        cli_draft.submit_draft(
+            DemoMailClient(), cli_draft.DraftSpec(body="x", in_reply_to="<nope@x>")
+        )
 
 
 def test_command_line_saves_a_reply_from_a_file(tmp_path, capsys) -> None:
@@ -119,9 +152,21 @@ def test_command_line_saves_a_reply_from_a_file(tmp_path, capsys) -> None:
 
 
 def test_command_line_options_override_and_stdin(tmp_path, capsys, monkeypatch) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("---\nsubject: Old\nto: x@corp.example\n---\nHi there\n"))
-    argv = ["draft", "-", "--subject", "New", "--to", "Ann <ann@corp.example>", "--send",
-            "--demo", "--config", str(tmp_path / "config.toml")]
+    monkeypatch.setattr(
+        "sys.stdin", io.StringIO("---\nsubject: Old\nto: x@corp.example\n---\nHi there\n")
+    )
+    argv = [
+        "draft",
+        "-",
+        "--subject",
+        "New",
+        "--to",
+        "Ann <ann@corp.example>",
+        "--send",
+        "--demo",
+        "--config",
+        str(tmp_path / "config.toml"),
+    ]
     assert main(argv) == 0
     out = capsys.readouterr().out
     assert "New email sent: New" in out and "To: ann@corp.example" in out

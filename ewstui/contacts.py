@@ -24,6 +24,7 @@ address on its `**Email:**` line (the first one first) and its `**Org:**`.
 The sync runs when ewstui starts if a note changed since the last one,
 and on `ewstui contacts sync`.
 """
+
 from __future__ import annotations
 
 import logging
@@ -138,12 +139,14 @@ def read_contacts(doc: TOMLDocument) -> list[Contact]:
         email = str(entry.get("email", "")).strip()
         if not email:
             continue
-        out.append(Contact(
-            name=str(entry.get("name", "")).strip() or email,
-            email=email,
-            org=str(entry.get("org", "")).strip(),
-            source=str(entry.get("source", "")).strip(),
-        ))
+        out.append(
+            Contact(
+                name=str(entry.get("name", "")).strip() or email,
+                email=email,
+                org=str(entry.get("org", "")).strip(),
+                source=str(entry.get("source", "")).strip(),
+            )
+        )
     return out
 
 

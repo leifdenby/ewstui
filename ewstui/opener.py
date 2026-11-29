@@ -2,6 +2,7 @@
 Open a file with the platform's default application, and pick the
 default place attachments are saved to.
 """
+
 from __future__ import annotations
 
 import os

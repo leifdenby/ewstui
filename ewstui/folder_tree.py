@@ -7,6 +7,7 @@ Folders are moved among their siblings only, subfolders going along. The
 order is one list of folder ids for the whole tree: siblings sort by their
 place in it; folders not in it (new ones) come after, in server order.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -74,8 +75,13 @@ def toggle_hidden(folder: FolderSummary, prefs: FolderPrefs) -> FolderPrefs:
     return FolderPrefs(order=list(prefs.order), hidden=hidden, shown=shown)
 
 
-def move(folders: list[FolderSummary], order: list[str], folder_id: str, step: int,
-         skip: set[str] = frozenset()) -> list[str]:
+def move(
+    folders: list[FolderSummary],
+    order: list[str],
+    folder_id: str,
+    step: int,
+    skip: set[str] = frozenset(),
+) -> list[str]:
     """The order with `folder_id` moved `step` (-1 up / +1 down) past its
     neighbour at the same level, ignoring siblings in `skip` (hidden ones
     not on screen). Unchanged at either end."""
@@ -84,7 +90,11 @@ def move(folders: list[FolderSummary], order: list[str], folder_id: str, step: i
     moving = by_id.get(folder_id)
     if moving is None:
         return list(order) or [f.id for f in tree]
-    siblings = [f.id for f in tree if f.parent_id == moving.parent_id and (f.id == folder_id or f.id not in skip)]
+    siblings = [
+        f.id
+        for f in tree
+        if f.parent_id == moving.parent_id and (f.id == folder_id or f.id not in skip)
+    ]
     i = siblings.index(folder_id)
     j = i + step
     if not 0 <= j < len(siblings):

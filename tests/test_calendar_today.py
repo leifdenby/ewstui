@@ -1,5 +1,6 @@
 """The calendar pane starts with the cursor at today; days before today are
 greyed out, so events that have already happened don't look current."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -15,7 +16,9 @@ WEEK = [working_week_start(TODAY) + timedelta(days=i) for i in range(5)]
 
 def event(day: date, subject: str) -> EventSummary:
     start = datetime.combine(day, datetime.min.time()).replace(hour=9)
-    return EventSummary(f"ev-{day}", "c", subject, start, start + timedelta(hours=1), "Room 4B", "", False)
+    return EventSummary(
+        f"ev-{day}", "c", subject, start, start + timedelta(hours=1), "Room 4B", "", False
+    )
 
 
 class CalendarApp(App):
@@ -29,7 +32,9 @@ async def test_cursor_starts_at_today_and_past_days_are_dim():
         view = app.query_one(CalendarView)
         view.set_events([event(d, f"Meeting {d:%a}") for d in WEEK], WEEK)
         await pilot.pause()
-        row_keys = [view.coordinate_to_cell_key((i, 0)).row_key.value for i in range(view.row_count)]
+        row_keys = [
+            view.coordinate_to_cell_key((i, 0)).row_key.value for i in range(view.row_count)
+        ]
         first_day = next((d for d in WEEK if d >= TODAY), None)
         if first_day is not None:  # at the weekend the coming week is shown, cursor at the top
             assert row_keys[view.cursor_row] == f"ev-{first_day}"

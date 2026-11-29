@@ -25,7 +25,9 @@ def test_macos_uses_library_logs(home: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert build_default_log_path() == home / "Library" / "Logs" / "ewstui" / "ewstui.log"
 
 
-def test_linux_uses_xdg_state_home(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_linux_uses_xdg_state_home(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     assert build_default_log_path() == tmp_path / "state" / "ewstui" / "ewstui.log"
@@ -42,10 +44,15 @@ def test_empty_xdg_state_home_is_ignored(home: Path, monkeypatch: pytest.MonkeyP
     assert build_default_log_path() == home / ".local" / "state" / "ewstui" / "ewstui.log"
 
 
-def test_windows_uses_localappdata(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_windows_uses_localappdata(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData" / "Local"))
-    assert build_default_log_path() == tmp_path / "AppData" / "Local" / "ewstui" / "Logs" / "ewstui.log"
+    assert (
+        build_default_log_path()
+        == tmp_path / "AppData" / "Local" / "ewstui" / "Logs" / "ewstui.log"
+    )
 
 
 def test_windows_without_localappdata(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -59,7 +66,9 @@ def test_default_path_creates_nothing(home: Path, monkeypatch: pytest.MonkeyPatc
     assert not home.exists()
 
 
-def test_env_var_overrides_default(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_env_var_overrides_default(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("EWSTUI_LOG_FILE", str(tmp_path / "env.log"))
     assert resolve_log_path() == tmp_path / "env.log"
 

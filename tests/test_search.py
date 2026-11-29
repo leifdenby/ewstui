@@ -1,4 +1,5 @@
 """Fuzzy matching of emails for the search bar."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -31,12 +32,16 @@ def test_partial_and_fuzzy_words_match():
 
 def test_sender_and_display_names_match():
     assert ids(rank(MESSAGES, "finance")) == ["m1"]
-    assert ids(rank(MESSAGES, "casey", names={"colleague@corp.example": "Casey Colleague"})) == ["m2"]
+    assert ids(rank(MESSAGES, "casey", names={"colleague@corp.example": "Casey Colleague"})) == [
+        "m2"
+    ]
 
 
 def test_scattered_letters_do_not_match_everything():
     assert rank(MESSAGES, "xqz") == []
-    assert message_score("eiw", MESSAGES[3]) is None  # e..i..w are in "Lunch Friday? friend@..." but far apart
+    assert (
+        message_score("eiw", MESSAGES[3]) is None
+    )  # e..i..w are in "Lunch Friday? friend@..." but far apart
 
 
 def test_empty_query_keeps_everything_in_order():
@@ -68,15 +73,24 @@ def live_folder(fid, items, calls):
         def __getitem__(self, s):
             return items[s]
 
-    return SimpleNamespace(id=fid, name=fid.title(), folder_class="IPF.Note", children=[], filter=QS)
+    return SimpleNamespace(
+        id=fid, name=fid.title(), folder_class="IPF.Note", children=[], filter=QS
+    )
 
 
 def live_item(iid, day):
     from types import SimpleNamespace
 
     return SimpleNamespace(
-        id=iid, changekey="c", subject=f"Budget {iid}", sender=None, datetime_received=datetime(2026, 9, day),
-        is_read=True, has_attachments=False, conversation_id=None, conversation_index=None,
+        id=iid,
+        changekey="c",
+        subject=f"Budget {iid}",
+        sender=None,
+        datetime_received=datetime(2026, 9, day),
+        is_read=True,
+        has_attachments=False,
+        conversation_id=None,
+        conversation_index=None,
     )
 
 
@@ -87,7 +101,9 @@ def test_live_search_in_one_folder_uses_exchange_search():
 
     calls = []
     inbox = live_folder("inbox", [live_item("x1", 1)], calls)
-    client = MailClient(SimpleNamespace(msg_folder_root=SimpleNamespace(id="root", children=[inbox])))
+    client = MailClient(
+        SimpleNamespace(msg_folder_root=SimpleNamespace(id="root", children=[inbox]))
+    )
     found = client.search("budget q3", "inbox")
     assert calls == [("inbox", "budget q3")]
     assert [(m.id, m.folder_id) for m in found] == [("x1", "inbox")]

@@ -9,6 +9,7 @@ That check is enforced by ewstui, not by the Keychain item itself —
 Keychain items gated by biometrics at the OS level need a signed app
 with keychain entitlements, which a Python CLI doesn't have.
 """
+
 from __future__ import annotations
 
 import logging

@@ -54,7 +54,12 @@ def test_account_with_args_is_saved_after_successful_login(cfg_path, connect, ca
     assert stored(cfg_path) == {
         "default_account": "work",
         "accounts": {
-            "work": {"email": "me@example.test", "ews_url": URL, "domain": "PROD", "ntlm_no_cbt": True}
+            "work": {
+                "email": "me@example.test",
+                "ews_url": URL,
+                "domain": "PROD",
+                "ntlm_no_cbt": True,
+            }
         },
     }
     assert "Saved email, ews_url, domain, ntlm_no_cbt to account 'work'" in capsys.readouterr().err
@@ -65,7 +70,12 @@ def test_saved_account_is_loaded_by_name_and_as_default(cfg_path, connect):
     run(cfg_path, "--account", "work", *CREATE)
     for args in (["--account", "work"], []):
         cfg = config_from_args(["--config", str(cfg_path), *args])
-        assert (cfg.email, cfg.ews_url, cfg.domain, cfg.ntlm_send_cbt) == ("me@example.test", URL, "PROD", False)
+        assert (cfg.email, cfg.ews_url, cfg.domain, cfg.ntlm_send_cbt) == (
+            "me@example.test",
+            URL,
+            "PROD",
+            False,
+        )
         assert cfg.account == "work"
         assert cfg.pending_account_updates == {}  # nothing new typed, nothing to save
 
@@ -173,9 +183,11 @@ def test_paths_stored_as_strings_and_expanded_on_load(cfg_path, connect):
 
 def test_env_vars_expanded_in_paths(cfg_path, connect, monkeypatch, tmp_path):
     monkeypatch.setenv("EWSTUI_TEST_DIR", str(tmp_path / "notes"))
-    cfg_path.write_text('[accounts.work]\nemail = "a@b.test"\n'
-                        'priority_file = "$HOME/todo.txt"\n'
-                        'attachment_dir = "${EWSTUI_TEST_DIR}/att"\n')
+    cfg_path.write_text(
+        '[accounts.work]\nemail = "a@b.test"\n'
+        'priority_file = "$HOME/todo.txt"\n'
+        'attachment_dir = "${EWSTUI_TEST_DIR}/att"\n'
+    )
     cfg = config_from_args(["--config", str(cfg_path), "--account", "work"])
     assert cfg.priority_file == Path.home() / "todo.txt"
     assert cfg.attachment_dir == tmp_path / "notes" / "att"

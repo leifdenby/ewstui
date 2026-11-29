@@ -69,7 +69,8 @@ def detail_fields_for_fake_folders(monkeypatch):
 
     real = MailClient._detail_fields
     monkeypatch.setattr(
-        MailClient, "_detail_fields",
+        MailClient,
+        "_detail_fields",
         lambda self, folder: real(self, folder) if isinstance(folder, BaseFolder) else ("subject",),
     )
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from textual.binding import Binding
 from textual.content import Content
 from textual.message import Message
-from textual.widgets import ListItem, ListView, Label
+from textual.widgets import Label, ListItem, ListView
 
 from ..ews_client import FolderSummary
 from ..folder_picker import folder_paths, rank
@@ -59,7 +59,9 @@ class FolderList(ListView):
         super().__init__(**kwargs)
         self._all: list[FolderSummary] = []  # everything Exchange returned
         self._folders: list[FolderSummary] = []  # what's listed, in pane order
-        self._rows: list[FolderSummary] = []  # the rows on screen: _folders, or the filter's matches
+        self._rows: list[
+            FolderSummary
+        ] = []  # the rows on screen: _folders, or the filter's matches
         self._paths: dict[str, str] = {}  # id -> "Parent/Child", for the filter
         self.filter_query = ""
         self._hidden: set[str] = set()
@@ -172,7 +174,9 @@ class FolderList(ListView):
     def _step(self, step: int) -> None:
         skip = set() if self.show_hidden else self._hidden
         order = move(self._all, self.prefs.order, self.moving, step, skip)
-        self.prefs = FolderPrefs(order=order, hidden=list(self.prefs.hidden), shown=list(self.prefs.shown))
+        self.prefs = FolderPrefs(
+            order=order, hidden=list(self.prefs.hidden), shown=list(self.prefs.shown)
+        )
         self._rebuild(keep=self.moving)
 
     def action_toggle_move(self) -> None:
@@ -207,7 +211,11 @@ class FolderList(ListView):
                 self.post_message(self.FilterCancelled())
             return
         moved, self.moving = self.moving, None
-        self.prefs = FolderPrefs(order=self._order_before_move, hidden=list(self.prefs.hidden), shown=list(self.prefs.shown))
+        self.prefs = FolderPrefs(
+            order=self._order_before_move,
+            hidden=list(self.prefs.hidden),
+            shown=list(self.prefs.shown),
+        )
         self._rebuild(keep=moved)
         self.post_message(self.MoveModeChanged())
 
@@ -219,7 +227,9 @@ class FolderList(ListView):
             return
         folder = next(f for f in self._rows if f.id == folder_id)
         if folder_id in self._hidden and not hidden_itself(folder, self.prefs):
-            self.app.notify(f"{folder.name} is hidden because a folder it's in is — unhide that one")
+            self.app.notify(
+                f"{folder.name} is hidden because a folder it's in is — unhide that one"
+            )
             return
         was_hidden = folder_id in self._hidden
         self.prefs = toggle_hidden(folder, self.prefs)
@@ -228,7 +238,8 @@ class FolderList(ListView):
         if not was_hidden and not self.show_hidden and self._rows:
             self.index = min(row, len(self._rows) - 1)  # it's gone: stay about where it was
         notice = (
-            f"Unhid {folder.name}" if was_hidden
+            f"Unhid {folder.name}"
+            if was_hidden
             else f"Hid {folder.name}" + ("" if self.show_hidden else " — . shows hidden folders")
         )
         self.post_message(self.PrefsChanged(self.prefs, notice))
@@ -239,7 +250,11 @@ class FolderList(ListView):
         self.show_hidden = not self.show_hidden
         self._rebuild(keep=self.highlighted_folder_id())
         n = len(self._hidden)
-        self.app.notify(f"Showing {n} hidden folder(s) — H unhides one" if self.show_hidden else "Hidden folders hidden again")
+        self.app.notify(
+            f"Showing {n} hidden folder(s) — H unhides one"
+            if self.show_hidden
+            else "Hidden folders hidden again"
+        )
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if self.index is None or not 0 <= self.index < len(self._rows):

@@ -2,6 +2,7 @@
 "Yesterday", "This week", "Last week", "This month", then one per month
 ("October", or "October 2025" for another year).
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
