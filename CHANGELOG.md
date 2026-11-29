@@ -55,6 +55,7 @@ numbers [Semantic Versioning](https://semver.org/).
   lists only the first 6 and how many more (the counts of who accepted
   or declined still cover everyone); `a` shows them all, and folds them
   again.
+  [\#25](https://github.com/leifdenby/ewstui/pull/25), @leifdenby
 
 ### Fixed
 
