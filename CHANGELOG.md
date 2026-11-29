@@ -13,6 +13,7 @@ numbers [Semantic Versioning](https://semver.org/).
   environment variables (`$HOME`, `${XDG_DATA_HOME}`, ...) as well as
   `~`, so one config file works on machines with different home
   directories. Saving an account keeps the variable as written.
+  [\#22](https://github.com/leifdenby/ewstui/pull/22), @leifdenby
 - `ewstui folders [--filter TEXT] [--hidden] [--json]` lists every mail
   folder's path, as `ewstui export` takes it, with its total and unread
   counts.
