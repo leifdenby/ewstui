@@ -67,7 +67,7 @@ CALENDAR_KEYS = [
     ("Enter / o", "event details: who's invited, answers, description"),
     ("  then i", "accept / tentative / decline (or change your answer)"),
     ("  then a", "all attendees of a big meeting (folded to 6)"),
-    ("n", "new event"),
+    ("n", "new event, after the one under the cursor"),
     ("d", "delete event"),
     ("[ / ]", "previous / next week"),
     ("f", "find a free meeting room"),

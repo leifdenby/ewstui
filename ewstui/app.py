@@ -43,6 +43,7 @@ from .screens import (
     InviteResponseScreen,
     NewEventScreen,
     NoteResult,
+    choose_new_event_start,
 )
 from .folder_picker import MoveToFolderScreen
 from .path_picker import PathPickerScreen
@@ -2180,10 +2181,15 @@ class EwstuiApp(App):
             self.notify(f"Event created — invitation sent to {n} attendee{'s' if n != 1 else ''}" if n else "Event created")
             self.load_calendar_range()
 
-        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        in_range = self.calendar_range_start <= today < self.calendar_range_start + timedelta(days=self.calendar_range_days)
-        self.push_screen(NewEventScreen(default_start=today if in_range else self.calendar_range_start,
-                                        free_busy=self.calendar_client.people_free_busy), _on_result)
+        now = datetime.now()
+        day = event.day
+        if day is None and event.after is None:
+            today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            in_range = self.calendar_range_start <= today < self.calendar_range_start + timedelta(days=self.calendar_range_days)
+            day = (today if in_range else self.calendar_range_start).date()
+        start = choose_new_event_start(now, day=day, after=event.after)
+        self.push_screen(NewEventScreen(default_start=start, free_busy=self.calendar_client.people_free_busy),
+                         _on_result)
 
     def _schedule_in_teams(self, subject: str, start, end, attendees: list[str] | None = None,
                            location: str = "", content: str = "") -> None:

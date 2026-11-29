@@ -377,8 +377,9 @@ class WeekGrid(Widget, can_focus=True):
             self.post_message(CalendarView.EventOpened(event))
 
     def action_new_event(self) -> None:
-        """n: a new event."""
-        self.post_message(CalendarView.NewEventRequested())
+        """n: a new event, after the one under the cursor (or on its day)."""
+        day = self.days[self.cursor_day] if self.days else None
+        self.post_message(CalendarView.NewEventRequested(day=day, after=self.find_cursor_event()))
 
     def action_find_room(self) -> None:
         """f: find a free meeting room."""

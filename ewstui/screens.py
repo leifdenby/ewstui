@@ -13,9 +13,48 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, Static, TextArea
 
 from . import keymap
-from .ews_client import Room, RoomAvailability
+from .ews_client import EventSummary, Room, RoomAvailability
 from .recipients import format_person, merge_people, parse_recipients
 from .widgets.vim_text_area import INSERT, NORMAL, VimTextArea
+
+
+DAY_START_HOUR = 9  # a new event on an empty day starts here
+
+
+def choose_new_event_start(
+    now: datetime, day: date | None = None, after: EventSummary | None = None
+) -> datetime:
+    """Pick the start time `n` (new event) fills in.
+
+    Parameters
+    ----------
+    now : datetime
+        The time now (naive, local).
+    day : date, optional
+        The day the calendar's cursor is on.
+    after : EventSummary, optional
+        The event the cursor is on: the new one starts when it ends.
+
+    Returns
+    -------
+    datetime
+        Naive, local. After the selected event's end. Otherwise (on an
+        all-day event or a day with nothing on) that day at 09:00, or, on
+        today after 09:00, the next half hour. Without either, today.
+    """
+    if after is not None and not after.is_all_day:
+        end = after.end.astimezone().replace(tzinfo=None) if after.end.tzinfo else after.end
+        return end
+    if after is not None:
+        day = (after.start.astimezone() if after.start.tzinfo else after.start).date()
+    day = day or now.date()
+    start = datetime.combine(day, datetime.min.time()).replace(hour=DAY_START_HOUR)
+    if day == now.date() and start < now:
+        next_half_hour = now.replace(minute=0, second=0, microsecond=0) + timedelta(
+            minutes=30 if now.minute < 30 else 60
+        )
+        start = max(start, next_half_hour)
+    return start
 
 
 class RecipientsArea(VimTextArea):
