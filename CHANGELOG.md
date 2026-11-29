@@ -81,7 +81,7 @@ numbers [Semantic Versioning](https://semver.org/).
   Between releases it's a dev version (`0.2.1.dev3+g1a2b3c4`), shown in
   the status bar without the `+…` part. Building from source now needs
   the git history (a tarball from PyPI has the version baked in).
-
+  [\#27](https://github.com/leifdenby/ewstui/pull/27), @leifdenby
 - `ewstui export FOLDER` refuses a folder that holds no emails itself
   while its subfolders do, and says how many subfolders and emails there
   are (pointing to `--recursive`), instead of quietly writing an empty
