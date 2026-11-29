@@ -286,6 +286,14 @@ class EventDetail(EventSummary):
     attendees: list[str] = field(default_factory=list)  # required, then optional
     resources: list[str] = field(default_factory=list)  # rooms
     body_text: str = ""
+    optional_attendees: list[str] = field(default_factory=list)  # the optional ones among `attendees`
+    # Address -> Exchange's response: Accept, Tentative, Decline,
+    # NoResponseReceived, Organizer or Unknown (attendees and rooms).
+    responses: dict[str, str] = field(default_factory=dict)
+    names: dict[str, str] = field(default_factory=dict)  # address -> display name, where known
+    my_response: str = ""  # your own answer to the meeting (Exchange's my_response_type)
+    is_meeting: bool = False  # has attendees (else a plain appointment: nothing to answer)
+    allows_new_time: bool = True  # False when the organizer turned off proposing a new time
 
 
 # Mail folders don't only hold Messages: Drafts can hold unsent meeting
@@ -376,11 +384,35 @@ def _addresses(item, *attrs: str) -> list[str]:
     return []
 
 
+def read_attendee_responses(item: object) -> dict[str, str]:
+    """Read each attendee's and room's answer to a meeting.
+
+    Parameters
+    ----------
+    item : object
+        A CalendarItem (or anything with its attendee fields).
+
+    Returns
+    -------
+    dict[str, str]
+        Address -> Exchange's response type (Accept, Tentative, Decline,
+        NoResponseReceived, Organizer or Unknown).
+    """
+    responses = {}
+    for attr in ("required_attendees", "optional_attendees", "resources"):
+        for attendee in getattr(item, attr, None) or []:
+            address = _email(attendee)
+            if address:
+                responses[address] = getattr(attendee, "response_type", None) or "Unknown"
+    return responses
+
+
 def _names(item) -> dict[str, str]:
-    """Address -> display name for the sender and all recipients."""
+    """Address -> display name for the sender and all recipients (and the
+    rooms of a meeting)."""
     names = {}
     people = [getattr(item, a, None) for a in ("sender", "author", "organizer")]
-    for attr in ("to_recipients", "cc_recipients", "required_attendees", "optional_attendees"):
+    for attr in ("to_recipients", "cc_recipients", "required_attendees", "optional_attendees", "resources"):
         people += getattr(item, attr, None) or []
     for person in people:
         mailbox = getattr(person, "mailbox", person)
@@ -1196,6 +1228,13 @@ class MailClient:
         return str(self.account.primary_smtp_address or "")
 
 
+EVENT_DETAIL_FIELDS = (
+    "subject", "start", "end", "location", "organizer", "is_all_day", "legacy_free_busy_status",
+    "required_attendees", "optional_attendees", "resources", "text_body", "my_response_type",
+    "is_meeting", "allow_new_time_proposal",
+)
+
+
 class CalendarClient:
     """Live calendar operations against account.calendar."""
 
@@ -1372,8 +1411,9 @@ class CalendarClient:
     @retry_on_dead_connection
     def get_event(self, event_id: str) -> EventDetail:
         """One event in full: its text and who's invited (the list only
-        fetches what the agenda shows)."""
-        item = self.account.calendar.get(id=event_id)
+        fetches what the agenda shows). Only the fields shown are asked
+        for: never `mime_content`, the whole item with its attachments."""
+        item = self.account.calendar.all().only(*EVENT_DETAIL_FIELDS).get(id=event_id)
         return EventDetail(
             id=item.id,
             changekey=item.changekey,
@@ -1387,6 +1427,49 @@ class CalendarClient:
             attendees=_addresses(item, "required_attendees") + _addresses(item, "optional_attendees"),
             resources=_addresses(item, "resources"),
             body_text=getattr(item, "text_body", None) or "",
+            optional_attendees=_addresses(item, "optional_attendees"),
+            responses=read_attendee_responses(item),
+            names=_names(item),
+            my_response=getattr(item, "my_response_type", None) or "",
+            is_meeting=bool(getattr(item, "is_meeting", False)),
+            allows_new_time=getattr(item, "allow_new_time_proposal", None) is not False,
+        )
+
+    def respond_to_event(self, event_id: str, response: str, note: str = "", send: bool = True,
+                         proposed: tuple[datetime, datetime] | None = None) -> None:
+        """Answer a meeting in your calendar: accept, tentatively accept or
+        decline it (`response` is a key of INVITE_RESPONSES), also one
+        answered before. As with an invite in the mail: with `send` the
+        organizer gets your response (with `note` as its text), without it
+        only your calendar changes; `proposed` (naive local start, end)
+        suggests a new time with a sent tentative / decline. Exchange takes
+        a declined meeting out of your calendar. Not retried: a repeat
+        would answer twice.
+
+        Parameters
+        ----------
+        event_id : str
+            The meeting's EWS id.
+        response : str
+            "accept", "tentative" or "decline".
+        note : str
+            Text sent with the response.
+        send : bool
+            Whether the organizer is sent the response.
+        proposed : tuple[datetime, datetime] or None
+            A new time to propose (start, end).
+        """
+        from exchangelib.items import SAVE_ONLY, SEND_AND_SAVE_COPY
+
+        item = self.account.calendar.all().only("subject").get(id=event_id)
+        extra = {}
+        if proposed and send and response != "accept":
+            extra = {
+                "proposed_start": EWSDateTime.from_datetime(proposed[0]).astimezone(self.tz),
+                "proposed_end": EWSDateTime.from_datetime(proposed[1]).astimezone(self.tz),
+            }
+        getattr(item, INVITE_RESPONSES[response])(
+            message_disposition=SEND_AND_SAVE_COPY if send else SAVE_ONLY, body=note or None, **extra
         )
 
     def delete_event(self, event_id: str) -> None:

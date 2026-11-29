@@ -543,6 +543,9 @@ class DemoCalendarClient:
             ),
         ]
 
+        self.my_responses: dict[str, str] = {}  # event id -> your answer, once changed (respond_to_event)
+        self.event_responses: list[dict] = []  # every answer given, for tests
+
         # Room bookings, keyed by room address. Room 4B is taken during the
         # 1:1 above; like real Exchange rooms, the subject shown is the
         # organizer's name.
@@ -555,17 +558,44 @@ class DemoCalendarClient:
     def list_events(self, start: datetime, end: datetime) -> list[EventSummary]:
         return [e for e in self._events if e.start < end and e.end > start]
 
-    # The demo 1:1 is a Teams meeting (T joins it); the others aren't.
+    # The demo 1:1 is a Teams meeting (T joins it); the others aren't. The
+    # retro has a few people invited, who answered differently.
     EVENT_DETAILS = {
         "e2": (["boss@corp.example"], "Microsoft Teams meeting\nJoin: "
                "https://teams.microsoft.com/l/meetup-join/19%3ameeting_demo%40thread.v2/0?context=%7b%7d\n"),
+        "e4": (["you@corp.example", "dev1@corp.example", "dev2@corp.example", "pm@corp.example"],
+               "What went well, what didn't, what we change next sprint.\n\n"
+               "Board: https://wiki.corp.example/team/retro\n"),
     }
+    EVENT_RESPONSES = {
+        "e2": ({"boss@corp.example": "Organizer"}, [], "Accept"),
+        "e4": ({"you@corp.example": "Accept", "dev1@corp.example": "Accept", "dev2@corp.example": "Decline",
+                "pm@corp.example": "NoResponseReceived", "aquarium@corp.example": "Accept"},
+               ["pm@corp.example"], "Accept"),
+    }
+    EVENT_NAMES = {"dev1@corp.example": "Dana Devlin", "dev2@corp.example": "Sam Okafor",
+                   "pm@corp.example": "Priya Mehta", "aquarium@corp.example": "Aquarium (8 seats)"}
 
     def get_event(self, event_id: str) -> EventDetail:
         e = next(e for e in self._events if e.id == event_id)
         attendees, body = self.EVENT_DETAILS.get(event_id, ([], ""))
+        responses, optional, mine = self.EVENT_RESPONSES.get(event_id, ({}, [], ""))
+        mine = self.my_responses.get(event_id, mine)
         return EventDetail(e.id, e.changekey, e.subject, e.start, e.end, e.location, e.organizer, e.is_all_day,
-                           attendees=list(attendees), body_text=body)
+                           show_as=e.show_as, attendees=list(attendees),
+                           resources=["aquarium@corp.example"] if event_id == "e4" else [],
+                           body_text=body, optional_attendees=list(optional), responses=dict(responses),
+                           names=dict(self.EVENT_NAMES), my_response=mine, is_meeting=bool(attendees))
+
+    def respond_to_event(self, event_id: str, response: str, note: str = "", send: bool = True,
+                         proposed=None) -> None:
+        """Like Exchange: the answer is recorded; a declined meeting leaves the calendar."""
+        self.event_responses.append({"event_id": event_id, "response": response, "note": note, "send": send,
+                                     "proposed": proposed})
+        if response == "decline":
+            self._events = [e for e in self._events if e.id != event_id]
+        else:
+            self.my_responses[event_id] = {"accept": "Accept", "tentative": "Tentative"}[response]
 
     def answer_invite(self, invite_id: str, subject: str, meeting: MeetingInfo, response: str) -> None:
         """Accepted / tentative: the meeting is in the calendar; declined: it isn't."""

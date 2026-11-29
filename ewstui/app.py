@@ -24,7 +24,8 @@ from textual.widgets import Input, Tab, Tabs
 from . import clipboard, config_file, connection, teams
 from .compose_markdown import convert_html_to_markdown
 from .config import Config
-from .ews_client import CalendarClient, MailClient, MovedMessage
+from .ews_client import CalendarClient, EventDetail, MailClient, MovedMessage
+from .event_detail import EventDetailScreen, build_meeting_info
 from .opener import OpenError, open_with_default_app
 from .priority_store import PriorityStore, note_with_dates, split_note
 from .recipients import format_person, format_recipients, parse_recipients, reply_recipients  # noqa: F401 - re-exported
@@ -1996,14 +1997,125 @@ class EwstuiApp(App):
 
     # -- calendar pane events ---------------------------------------------
 
-    @ews_guard("Opening the event")
     def on_calendar_view_event_opened(self, event: CalendarView.EventOpened) -> None:
-        events = self.calendar_client.list_events(
-            self.calendar_range_start, self.calendar_range_start + timedelta(days=self.calendar_range_days)
-        )
-        match = next((e for e in events if e.id == event.event_id), None)
-        if match:
-            self.query_one("#preview", PreviewPane).show_event(match)
+        """Enter / o: the event in a popup, at once with what the agenda
+        knows; attendees and description follow from the server."""
+
+        def _on_close(result: tuple[str, object] | None) -> None:
+            if result is None:
+                return
+            what, ev = result
+            if what == "teams":
+                if isinstance(ev, EventDetail):
+                    self._join_or_schedule_in_teams(ev)
+                else:  # closed before the details came back
+                    self.on_calendar_view_teams_requested(CalendarView.TeamsRequested(ev.id))
+            elif what == "delete":
+                self.on_calendar_view_delete_event_requested(CalendarView.DeleteEventRequested(ev.id))
+
+        screen = EventDetailScreen(event.event)
+        self.push_screen(screen, _on_close)
+        self._load_event_detail(screen, event.event.id)
+
+    def on_event_detail_screen_answer_requested(self, event: EventDetailScreen.AnswerRequested) -> None:
+        """i in the event popup: the same answer screen as for an invite in
+        the mail (accept / tentative / decline, a note, send or not, a new
+        time), then the popup shows your new answer."""
+        popup, detail = event.popup, event.detail
+        meeting = build_meeting_info(detail)
+        # Your calendar that day, for the clashes (looked up, or cached).
+        day_events = self._invite_day(SimpleNamespace(id=detail.id, meeting=meeting))
+
+        def _on_result(result: dict | None) -> None:
+            if result is None:
+                return
+            self.notify("Sending your response…" if result["send"] else "Updating your calendar…", timeout=3)
+            popup.set_loading()
+            self._answer_event(popup, detail, result["response"], result["note"], result["send"], result["proposed"])
+
+        organizer = detail.names.get(detail.organizer, detail.organizer)
+        self.push_screen(InviteResponseScreen(detail.subject, meeting, day_events, organizer_name=organizer),
+                         _on_result)
+
+    @work(thread=True, group="invite-respond")
+    def _answer_event(self, popup: EventDetailScreen, detail: EventDetail, response: str, note: str, send: bool,
+                      proposed: tuple[datetime, datetime] | None) -> None:
+        """Send the answer to a meeting from the calendar, off the UI thread.
+
+        Parameters
+        ----------
+        popup : EventDetailScreen
+            The event's popup, refreshed afterwards.
+        detail : EventDetail
+            The meeting.
+        response : str
+            "accept", "tentative" or "decline".
+        note : str
+            Text sent with the response.
+        send : bool
+            Whether the organizer is sent the response.
+        proposed : tuple[datetime, datetime] or None
+            A new time to propose.
+        """
+        try:
+            self.calendar_client.respond_to_event(detail.id, response, note=note, send=send, proposed=proposed)
+        except Exception as e:  # noqa: BLE001
+            log.warning("answering a meeting failed", exc_info=True)
+            self.call_from_thread(self.notify, f"Answering the meeting failed: {e}", severity="error", timeout=10)
+            self.call_from_thread(popup.set_detail, detail)  # as it was
+            return
+        done = INVITE_DONE[response]
+        if proposed:
+            done += f", proposing {proposed[0]:%a %d %b %H:%M}–{proposed[1]:%H:%M}"
+        self.call_from_thread(self._event_answered, popup, detail, response, done, send)
+
+    def _event_answered(self, popup: EventDetailScreen, detail: EventDetail, response: str, done: str,
+                        sent: bool) -> None:
+        """Say what happened and show the calendar as it is now.
+
+        Parameters
+        ----------
+        popup : EventDetailScreen
+            The event's popup: refreshed, or closed after a decline (Exchange
+            takes a declined meeting out of your calendar).
+        detail : EventDetail
+            The meeting answered.
+        response : str
+            "accept", "tentative" or "decline".
+        done : str
+            What was done, e.g. "Accepted".
+        sent : bool
+            Whether the organizer was sent the response.
+        """
+        self._invite_days.clear()  # your calendar changed
+        organizer = detail.names.get(detail.organizer, detail.organizer)
+        self.notify(f"{done} “{detail.subject}”" + (f" — response sent to {organizer}" if sent
+                                                   else " (your calendar only, nothing sent)"), timeout=6)
+        self.load_calendar_range()
+        if response == "decline":
+            if popup.is_attached:
+                popup.dismiss(None)
+            return
+        self._load_event_detail(popup, detail.id)
+
+    @work(thread=True, exclusive=True, group="event-detail")
+    def _load_event_detail(self, screen: EventDetailScreen, event_id: str) -> None:
+        """Fetch an event in full for its popup, off the UI thread.
+
+        Parameters
+        ----------
+        screen : EventDetailScreen
+            The popup to fill in.
+        event_id : str
+            The event's EWS id.
+        """
+        try:
+            detail = self.calendar_client.get_event(event_id)
+        except Exception as e:  # noqa: BLE001 - shown in the popup, never a crash
+            log.warning("loading the event failed", exc_info=True)
+            self.call_from_thread(screen.set_error, str(e))
+            return
+        self.call_from_thread(screen.set_detail, detail)
 
     def on_calendar_view_new_event_requested(self, event: CalendarView.NewEventRequested) -> None:
         def _on_result(result: dict | None) -> None:
@@ -2143,7 +2255,18 @@ class EwstuiApp(App):
         """T: an event with a Teams meeting: join it in Teams. Without one:
         Teams' New meeting form filled in from the event (Teams can't make
         an existing Exchange event a Teams meeting, so it's a new one)."""
-        detail = self.calendar_client.get_event(event.event_id)
+        self._join_or_schedule_in_teams(self.calendar_client.get_event(event.event_id))
+
+    @ews_guard("Opening the event in Teams")
+    def _join_or_schedule_in_teams(self, detail: EventDetail) -> None:
+        """Join the event's Teams meeting, or open Teams' New meeting form
+        filled in from it when it has none.
+
+        Parameters
+        ----------
+        detail : EventDetail
+            The event in full (its description holds any join link).
+        """
         link = teams.find_join_link(f"{detail.body_text}\n{detail.location}")
         if link:
             where = teams.join_meeting(link)
@@ -2269,12 +2392,6 @@ class EwstuiApp(App):
         self._set_mode_status(mode)
         if mode == "mail":
             self.query_one("#messages", MessageTable).focus()
-            # The calendar shows its events in the same reading pane: put
-            # the current email back.
-            if self.current_message_id:
-                self.open_message(self.current_message_id)
-            else:
-                self.query_one("#preview", PreviewPane).clear()
             if self._pending_jump is not None:  # from the priority view (Enter/o)
                 pending, self._pending_jump = self._pending_jump, None
                 self._jump_to_entry(*pending)

@@ -226,27 +226,6 @@ class PreviewPane(VerticalScroll):
         if self._message is not None:
             self._render_message()
 
-    def show_event(self, ev: EventSummary) -> None:
-        """Show a calendar event's summary (subject, when, organizer, where).
-
-        Parameters
-        ----------
-        ev : EventSummary
-            The event to show.
-        """
-        self._message = None
-        when = (
-            "All day" if ev.is_all_day
-            else f"{ev.start.strftime('%Y-%m-%d %H:%M')} \u2013 {ev.end.strftime('%H:%M')}"
-        )
-        text = Content.from_markup("[b]$subject[/b]\n", subject=ev.subject) + Content(
-            f"When: {when}\n"
-            f"Organizer: {ev.organizer}\n"
-            + (f"Location: {ev.location}\n" if ev.location else "")
-        )
-        self._set_body(text)
-        self.scroll_home(animate=False)
-
     def show_loading(self) -> None:
         """Show "Loading…" while an email is fetched."""
         self._message = None

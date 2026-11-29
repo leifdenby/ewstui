@@ -64,6 +64,8 @@ PREVIEW_KEYS = [
 ]
 
 CALENDAR_KEYS = [
+    ("Enter / o", "event details: who's invited, answers, description"),
+    ("  then i", "accept / tentative / decline (or change your answer)"),
     ("n", "new event"),
     ("d", "delete event"),
     ("[ / ]", "previous / next week"),
@@ -145,7 +147,7 @@ STATUS_HINTS = {
     "event": "new event · h/l j/k [ ] pick a day · v select days · n next date · Tab next field · Ctrl+S create · Ctrl+T in Teams · Esc close",
     "messages": "{open} open · r reply · f forward · d delete · m move · A archive · / search · t threads · ? help",
     "preview": "j/k scroll · Ctrl+d/u half page · r reply · m move · A archive · P priority · y/Y copy · h back · ? help",
-    "calendar": "j/k event · n new · f find a room · T open in Teams · [ ] earlier/later · ? help",
+    "calendar": "j/k event · Enter details · n new · f find a room · T open in Teams · [ ] earlier/later · ? help",
     "priority": "A-Z priority · V select · x done · Enter jump to email · ? help",
     "visual": "{count} selected · j/k extend · d delete · A archive · m move · Space read · P priority · Esc cancel",
 }
