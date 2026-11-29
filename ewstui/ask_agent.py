@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -40,11 +41,18 @@ class AgentConfigError(ValueError):
 
 
 class NoTerminal(RuntimeError):
-    """No known terminal to open a tab in; `.command` is what to run by hand."""
+    """No known terminal to open a tab in, or opening it failed; `.command`
+    is what to run by hand."""
 
-    def __init__(self, command: str):
-        super().__init__("couldn't tell which terminal this is to open a new tab in")
+    def __init__(self, command: str, reason: str = "couldn't tell which terminal this is to open a new tab in"):
+        super().__init__(reason)
         self.command = command
+
+# Alacritty from the macOS app bundle, when the `alacritty` command isn't on PATH.
+ALACRITTY_APP = Path("/Applications/Alacritty.app/Contents/MacOS/alacritty")
+# Shells that take -l (login) and -i (interactive): they read the same
+# startup files as a terminal tab does, so the agent CLI is on PATH.
+LOGIN_SHELLS = ("zsh", "bash", "fish")
 
 
 @dataclass
@@ -162,6 +170,10 @@ def _terminal_argv(cwd: Path, command: list[str], settings: AgentSettings, env) 
         return ["kitty", "@", "launch", "--type=tab", f"--cwd={cwd}", *command]
     if env.get("WEZTERM_PANE") and shutil.which("wezterm"):
         return ["wezterm", "cli", "spawn", "--cwd", str(cwd), "--", *command]
+    if env.get("ALACRITTY_SOCKET") or env.get("ALACRITTY_WINDOW_ID") or env.get("TERM") == "alacritty":
+        alacritty = find_alacritty()
+        if alacritty:
+            return build_alacritty_argv(alacritty, cwd, shell_line, env.get("SHELL") or "/bin/sh")
     program = env.get("TERM_PROGRAM", "")
     if program == "iTerm.app":
         script = ('tell application "iTerm2" to tell current window\n'
@@ -175,19 +187,216 @@ def _terminal_argv(cwd: Path, command: list[str], settings: AgentSettings, env) 
     return None
 
 
+def find_alacritty() -> str | None:
+    """Find the alacritty command: on PATH, or inside the macOS app bundle.
+
+    Returns
+    -------
+    str or None
+        Its path, or None if it isn't installed in either place.
+    """
+    found = shutil.which("alacritty")
+    if found:
+        return found
+    return str(ALACRITTY_APP) if ALACRITTY_APP.exists() else None
+
+
+def build_alacritty_argv(alacritty: str, cwd: Path, shell_line: str, shell: str) -> list[str]:
+    """Build the command that opens a new Alacritty window running the agent.
+
+    Alacritty can't be asked for a tab from outside (its tabs, on macOS
+    only, are a key binding: see `launch_alacritty_tab`), so this is a new
+    window of the running Alacritty (`alacritty msg create-window`, over
+    its IPC socket). The agent runs in your shell as a login + interactive
+    shell, so the startup files that put the agent CLI on PATH (e.g.
+    ~/.zshrc) are read; when the agent exits, the window stays open with a
+    shell in that folder.
+
+    Parameters
+    ----------
+    alacritty : str
+        Path of the alacritty command.
+    cwd : Path
+        Folder to start in.
+    shell_line : str
+        The shell line that cds there and runs the agent.
+    shell : str
+        Your shell ($SHELL).
+
+    Returns
+    -------
+    list[str]
+        The argv to run.
+    """
+    flags = ["-l", "-i"] if Path(shell).name in LOGIN_SHELLS else []
+    after = f"exec {shlex.quote(shell)}" + (" -l" if flags else "")
+    return [alacritty, "msg", "create-window", "--working-directory", str(cwd),
+            "-e", shell, *flags, "-c", f"{shell_line}; {after}"]
+
+
 def _applescript_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def launch(cwd: Path, prompt: str, settings: AgentSettings, env=None, popen=subprocess.Popen) -> list[str]:
+@dataclass
+class Launched:
+    """How the agent was started.
+
+    Attributes
+    ----------
+    argv : list[str]
+        The launcher's command.
+    where : str
+        "tab" or "window".
+    note : str
+        Why it's a window when a tab was tried ("" otherwise).
+    """
+    argv: list[str]
+    where: str = "tab"
+    note: str = ""
+
+
+def write_start_script(cwd: Path, command: list[str], tmp_dir: Path = Path("/tmp")) -> Path:
+    """Write a one-off script that starts the agent, for a shell to `source`.
+
+    It deletes itself first, then cds to `cwd` and runs `command`, so
+    only its short path needs typing (the prompt is long and has
+    newlines). Run in your own shell, the agent CLI is on your PATH, and
+    you're left at a shell in `cwd` when the agent exits.
+
+    Parameters
+    ----------
+    cwd : Path
+        Folder to start in.
+    command : list[str]
+        The agent's argv (prompt last).
+    tmp_dir : Path
+        Where to put the script.
+
+    Returns
+    -------
+    Path
+        The script, readable by you only. Its name is letters, digits and
+        dashes, so it types the same on any keyboard layout.
+    """
+    path = tmp_dir / f"ewstui-agent-{secrets.token_hex(6)}.sh"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"rm -f -- {shlex.quote(str(path))}\ncd {shlex.quote(str(cwd))} && {shlex.join(command)}\n")
+    return path
+
+
+def build_alacritty_tab_script(typed: str) -> str:
+    """Build the AppleScript that opens a new Alacritty tab and types `typed`.
+
+    It presses Cmd+T in Alacritty (its "new tab" key on macOS) and types
+    only once the new tab is in front, so the keys can't land in ewstui's
+    own tab instead; after 3 seconds without one it gives up with an
+    error. A new tab is told by the front window's title changing (to
+    the new shell's): System Events lists only the tab showing in each
+    window, so the window count doesn't change.
+
+    Parameters
+    ----------
+    typed : str
+        The line to type in the new tab (Return is pressed after it).
+
+    Returns
+    -------
+    str
+        The script, for `osascript -e`.
+    """
+    return "\n".join([
+        'tell application "System Events" to tell process "Alacritty"',
+        "  set frontmost to true",
+        "  set titleBefore to name of front window",
+        '  keystroke "t" using command down',
+        "  set waited to 0",
+        "  repeat while (name of front window) is titleBefore",
+        "    if waited > 30 then error \"no new tab appeared after Cmd+T\"",
+        "    delay 0.1",
+        "    set waited to waited + 1",
+        "  end repeat",
+        "  delay 0.3",
+        f"  keystroke {_applescript_string(typed)}",
+        "  key code 36",
+        "end tell",
+    ])
+
+
+def launch_alacritty_tab(cwd: Path, command: list[str], run=subprocess.run, tmp_dir: Path = Path("/tmp")) -> str:
+    """Open a new Alacritty tab (macOS) and start the agent in it.
+
+    Parameters
+    ----------
+    cwd : Path
+        Folder to start in.
+    command : list[str]
+        The agent's argv.
+    run : callable
+        subprocess.run (replaced in tests).
+    tmp_dir : Path
+        Where the one-off start script goes.
+
+    Returns
+    -------
+    str
+        "" if the tab opened, otherwise why not (e.g. macOS doesn't let
+        Alacritty send keystrokes yet).
+    """
+    script = write_start_script(cwd, command, tmp_dir)
+    # A leading space keeps it out of the shell history (with HIST_IGNORE_SPACE).
+    argv = ["osascript", "-e", build_alacritty_tab_script(f" source {script}")]
+    try:
+        result = run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        script.unlink(missing_ok=True)
+        return str(e)
+    if result.returncode != 0:
+        script.unlink(missing_ok=True)
+        return (result.stderr or result.stdout or "").strip() or f"exit code {result.returncode}"
+    return ""
+
+
+def launch(cwd: Path, prompt: str, settings: AgentSettings, env=None, popen=subprocess.Popen,
+           run=subprocess.run, platform: str = sys.platform, tmp_dir: Path = Path("/tmp")) -> Launched:
     """Start the agent with `prompt` in a new tab of this terminal, in
-    `cwd`. Returns the launcher's argv; raises NoTerminal (with the
-    command to run by hand) if there's no terminal it knows."""
+    `cwd`. Raises NoTerminal (with the command to run by hand) if there's
+    no terminal it knows, or if Alacritty refused to open a window.
+
+    Most launchers are started and left to it (`popen`). In Alacritty on
+    macOS it's a new tab via Cmd+T (`launch_alacritty_tab`), falling back
+    to a new window if macOS won't let it press keys; elsewhere Alacritty
+    gets a new window (`alacritty msg`). Those answer at once, so they're
+    waited for (`run`): a failure is reported instead of nothing
+    happening.
+
+    Returns
+    -------
+    Launched
+        The command used, and whether it's a tab or a window.
+    """
     env = os.environ if env is None else env
     command = [*shlex.split(settings.command), prompt]
+    manual = f"cd {shlex.quote(str(cwd))} && {shlex.join(command)}"
     argv = _terminal_argv(cwd, command, settings, env)
     if argv is None:
-        raise NoTerminal(f"cd {shlex.quote(str(cwd))} && {shlex.join(command)}")
+        raise NoTerminal(manual)
+    if not settings.terminal and argv[1:3] == ["msg", "create-window"]:
+        note = ""
+        if platform == "darwin":
+            why = launch_alacritty_tab(cwd, command, run, tmp_dir)
+            if not why:
+                return Launched(["osascript"], "tab")
+            note = f"couldn't open a tab ({why})"
+        try:
+            result = run(argv, cwd=str(cwd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise NoTerminal(manual, f"Alacritty didn't open a window: {e}") from e
+        if result.returncode != 0:
+            why = (result.stderr or result.stdout or "").strip() or f"exit code {result.returncode}"
+            raise NoTerminal(manual, f"Alacritty didn't open a window: {why}")
+        return Launched(argv, "window", note)
     popen(argv, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
           start_new_session=True)
-    return argv
+    return Launched(argv)

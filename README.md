@@ -365,6 +365,17 @@ command = "claude"                          # the agent; the prompt is passed as
   and `prompt.md` (what the agent was asked).
 - The new tab opens in tmux, GNOME Terminal, kitty (with remote
   control on), WezTerm, iTerm2, or Terminal.app (a new window there).
+  Alacritty can't be asked for a tab from outside, so on macOS ewstui
+  presses Cmd+T in Alacritty and types a short line (` source
+  /tmp/ewstui-agent-….sh`, a one-off script that starts the agent and
+  deletes itself) once the new tab is there. That needs Alacritty to be
+  allowed to control the computer: System Settings → Privacy & Security
+  → Accessibility (macOS asks the first time). Without it, and on
+  Linux, it's a new Alacritty window instead (`alacritty msg
+  create-window`; its IPC socket must be on, the default), with the
+  agent in a login + interactive shell so it's on the PATH your
+  `~/.zshrc` sets. Either way you're left at a shell in the folder when
+  the agent exits.
   For any other terminal, set `terminal`: `{cwd}` is the folder,
   `{command}` the agent's command as separate words, and
   `{shell_command}` one shell line with the `cd` (for `bash -c

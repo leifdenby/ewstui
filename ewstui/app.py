@@ -1853,28 +1853,54 @@ class EwstuiApp(App):
             prompt = ask_agent.build_prompt(instruction, email_path, detail, saved,
                                             ask_agent.ewstui_command(self.config.account))
             (folder / "prompt.md").write_text(prompt)
-            ask_agent.launch(settings.workdir, prompt, settings)
+            launched = ask_agent.launch(settings.workdir, prompt, settings)
         except ask_agent.NoTerminal as e:
-            self.call_from_thread(self._agent_done, None, e.command, None)
+            self.call_from_thread(self._agent_done, None, e.command, None, str(e))
             return
         except Exception as e:  # noqa: BLE001 - say why, never crash
             log.warning("handing the email to the agent failed", exc_info=True)
             self.call_from_thread(self._agent_done, None, None, e)
             return
-        self.call_from_thread(self._agent_done, folder, None, None)
+        self.call_from_thread(self._agent_done, folder, None, None, "", launched)
 
-    def _agent_done(self, folder: Path | None, manual_command: str | None, error: Exception | None) -> None:
+    def _agent_done(self, folder: Path | None, manual_command: str | None, error: Exception | None,
+                    reason: str = "", launched: object = None) -> None:
+        """Say how handing the email to the agent went.
+
+        Parameters
+        ----------
+        folder : Path or None
+            Where the email went, when the agent started.
+        manual_command : str or None
+            The command to start the agent by hand, when no terminal
+            could be opened (put on the clipboard).
+        error : Exception or None
+            What went wrong otherwise.
+        reason : str
+            Why no terminal could be opened.
+        launched : ask_agent.Launched or None
+            How the agent was started (a tab or a window, and why a
+            window when a tab was tried).
+        """
         self._in_flight["preparing agent"] -= 1
         self._update_activity()
         if error is not None:
             self.notify(f"Couldn't start the agent: {error}", severity="error", timeout=10)
         elif manual_command is not None:
             self.copy_to_clipboard(manual_command)
-            self.notify("Couldn't tell which terminal this is to open a tab in: the command to start the agent "
-                        "is on the clipboard — paste it in a new tab (or set terminal in [llm-agent])",
+            reason = reason or "couldn't tell which terminal this is to open a new tab in"
+            self.notify(f"{reason[:1].upper()}{reason[1:]}: the command to start the agent is on the clipboard — "
+                        "paste it in a new tab (or set terminal in [llm-agent])",
                         severity="warning", timeout=15)
         else:
-            self.notify(f"Agent started in a new tab — email in {display_path(folder, Path.home())}")
+            where = display_path(folder, Path.home())
+            note = getattr(launched, "note", "")
+            if note:
+                self.notify(f"Agent started in a new window — {note}. For tabs, allow Alacritty in "
+                            f"System Settings → Privacy & Security → Accessibility. Email in {where}",
+                            severity="warning", timeout=15)
+            else:
+                self.notify(f"Agent started in a new {getattr(launched, 'where', 'tab')} — email in {where}")
 
     def _open_with_system_default(self, path) -> None:
         try:
