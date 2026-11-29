@@ -15,17 +15,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version comes from the git tag (hatch-vcs)
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
-      - name: Tag matches the version in pyproject.toml
+      - run: uv build
+      - name: Built version matches the release tag
         run: |
-          version=$(uv run --no-project python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "::error::release tag ${GITHUB_REF_NAME} doesn't match pyproject.toml version ${version} (expected v${version})"
+          expected="dist/ewstui-${GITHUB_REF_NAME#v}.tar.gz"
+          if [ ! -f "${expected}" ]; then
+            echo "::error::release tag ${GITHUB_REF_NAME} didn't build ${expected}; got: $(ls dist)"
             exit 1
           fi
-      - run: uv build
       - uses: actions/upload-artifact@v4
         with:
           name: dist

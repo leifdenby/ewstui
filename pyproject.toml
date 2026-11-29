@@ -1,6 +1,6 @@
 [project]
 name = "ewstui"
-version = "0.1.0"
+dynamic = ["version"]  # from the git tag (vX.Y.Z), by hatch-vcs
 description = "A terminal (TUI) email + calendar client for Microsoft Exchange, talking EWS directly"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -50,8 +50,11 @@ Changelog = "https://github.com/leifdenby/ewstui/blob/main/CHANGELOG.md"
 ewstui = "ewstui.__main__:main"
 
 [build-system]
-requires = ["hatchling>=1.27"]  # 1.27: PEP 639 license / license-files
+requires = ["hatchling>=1.27", "hatch-vcs>=0.4"]  # 1.27: PEP 639 license / license-files
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
 
 [tool.hatch.build.targets.sdist]
 # The demo GIF (~0.8 MB) and dev scripts aren't needed to build or run it.
