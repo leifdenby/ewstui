@@ -120,6 +120,109 @@ def test_own_terminal_command(which):
     assert run_launch({}, s) == ["xterm", "-e", "bash", "-c", "cd /w && claude 'do it'"]
 
 
+ALACRITTY_ENV = {"ALACRITTY_SOCKET": "/tmp/Alacritty-501.sock", "SHELL": "/bin/zsh"}
+
+
+@pytest.fixture
+def app_bundle(tmp_path, monkeypatch) -> Path:
+    """A stand-in for /Applications/Alacritty.app/Contents/MacOS/alacritty."""
+    path = tmp_path / "Alacritty.app" / "Contents" / "MacOS" / "alacritty"
+    path.parent.mkdir(parents=True)
+    path.write_text("")
+    monkeypatch.setattr(ask_agent, "ALACRITTY_APP", path)
+    return path
+
+
+def run_alacritty(monkeypatch, env, *, on_path=True, returncode=0, stderr="", platform="linux", tmp_dir=None,
+                  results=None):
+    """Launch as if in Alacritty; returns (the argv run, the Popen calls).
+    `results`: exit code and stderr per run, in order (default: all
+    `returncode` / `stderr`)."""
+    monkeypatch.setattr(ask_agent.shutil, "which", lambda name: f"/opt/homebrew/bin/{name}" if on_path else None)
+    runs, popens = [], []
+    results = list(results or [])
+
+    def run(argv, **kw):
+        runs.append(argv)
+        code, err = results.pop(0) if results else (returncode, stderr)
+        return SimpleNamespace(returncode=code, stderr=err, stdout="")
+
+    launched = ask_agent.launch(Path("/my notes"), "do it", AgentSettings(), env=env,
+                                popen=lambda argv, **kw: popens.append(argv), run=run, platform=platform,
+                                tmp_dir=tmp_dir or Path("/tmp"))
+    run_alacritty.launched = launched
+    return runs, popens
+
+
+def test_alacritty_on_macos_opens_a_tab_with_cmd_t(monkeypatch, tmp_path):
+    runs, popens = run_alacritty(monkeypatch, ALACRITTY_ENV, platform="darwin", tmp_dir=tmp_path)
+    assert popens == [] and len(runs) == 1  # only the tab: no window
+    argv = runs[0]
+    assert argv[:2] == ["osascript", "-e"]
+    script = argv[2]
+    assert 'keystroke "t" using command down' in script
+    # Types only once a new tab is there, and only a short line
+    assert script.index("repeat while (name of front window) is titleBefore") < script.index('keystroke " source ')
+    start, = tmp_path.glob("ewstui-agent-*.sh")
+    assert f'keystroke " source {start}"' in script
+    assert start.read_text() == f"rm -f -- {start}\ncd '/my notes' && claude 'do it'\n"
+    assert start.stat().st_mode & 0o777 == 0o600
+    assert run_alacritty.launched.where == "tab"
+
+
+def test_alacritty_on_macos_falls_back_to_a_window_and_says_why(monkeypatch, tmp_path):
+    refused = (1, "execution error: System Events got an error: osascript is not allowed to send keystrokes. (1002)")
+    runs, _ = run_alacritty(monkeypatch, ALACRITTY_ENV, platform="darwin", tmp_dir=tmp_path, results=[refused])
+    assert runs[0][0] == "osascript" and runs[1][1:3] == ["msg", "create-window"]
+    launched = run_alacritty.launched
+    assert launched.where == "window" and "not allowed to send keystrokes" in launched.note
+    assert list(tmp_path.glob("ewstui-agent-*.sh")) == []  # the unused start script is gone
+
+
+def test_write_start_script_names_type_on_any_keyboard(tmp_path):
+    path = ask_agent.write_start_script(Path("/w"), ["claude", "it's\nlong"], tmp_path)
+    assert all(c.isalnum() or c in "-." for c in path.name)
+    assert path.read_text().endswith("cd /w && claude 'it'\"'\"'s\nlong'\n")
+
+
+def test_alacritty_opens_a_new_window_in_a_login_shell(monkeypatch):
+    runs, popens = run_alacritty(monkeypatch, ALACRITTY_ENV)
+    assert popens == []  # waited for, so a failure is reported
+    assert run_alacritty.launched.where == "window" and run_alacritty.launched.note == ""
+    assert runs == [[
+        "/opt/homebrew/bin/alacritty", "msg", "create-window", "--working-directory", "/my notes",
+        "-e", "/bin/zsh", "-l", "-i", "-c", "cd '/my notes' && claude 'do it'; exec /bin/zsh -l",
+    ]]
+
+
+def test_alacritty_from_the_app_bundle_when_not_on_path(monkeypatch, app_bundle):
+    runs, _ = run_alacritty(monkeypatch, {"ALACRITTY_WINDOW_ID": "4", "SHELL": "/bin/zsh"}, on_path=False)
+    assert runs[0][0] == str(app_bundle)
+
+
+def test_alacritty_recognised_by_term_alone(monkeypatch):
+    runs, _ = run_alacritty(monkeypatch, {"TERM": "alacritty", "SHELL": "/bin/zsh"})
+    assert runs[0][1:3] == ["msg", "create-window"]
+
+
+def test_alacritty_not_installed_anywhere_gives_the_command(monkeypatch, tmp_path):
+    monkeypatch.setattr(ask_agent, "ALACRITTY_APP", tmp_path / "missing")
+    with pytest.raises(NoTerminal):
+        run_alacritty(monkeypatch, ALACRITTY_ENV, on_path=False)
+
+
+def test_alacritty_refusing_says_why(monkeypatch):
+    with pytest.raises(NoTerminal) as e:
+        run_alacritty(monkeypatch, ALACRITTY_ENV, returncode=1, stderr="Error: IPC socket not found")
+    assert str(e.value) == "Alacritty didn't open a window: Error: IPC socket not found"
+    assert e.value.command == "cd '/my notes' && claude 'do it'"
+
+
+def test_alacritty_with_another_shell_skips_the_login_flags(monkeypatch):
+    runs, _ = run_alacritty(monkeypatch, {**ALACRITTY_ENV, "SHELL": "/bin/sh"})
+    assert runs[0][-3:] == ["/bin/sh", "-c", "cd '/my notes' && claude 'do it'; exec /bin/sh"]
+
+
 def test_no_known_terminal_gives_the_command_to_run_by_hand():
     with pytest.raises(NoTerminal) as e:
         ask_agent.launch(Path("/w"), "do it", AgentSettings(), env={}, popen=None)
@@ -190,3 +293,40 @@ async def test_no_terminal_puts_the_command_on_the_clipboard(tmp_path, monkeypat
         await settle(app, pilot)
         assert system_clipboard[-1] == "cd /w && claude 'x'"
         assert any("on the clipboard" in n.message for n in app._notifications)
+
+
+async def test_alacritty_refusing_says_why_and_gives_the_command(tmp_path, monkeypatch, system_clipboard):
+    def refused(cwd, prompt, settings):
+        raise NoTerminal("cd /w && claude 'x'", "Alacritty didn't open a window: IPC socket not found")
+
+    monkeypatch.setattr(ask_agent, "launch", refused)
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("C", *"x", "enter")
+        await settle(app, pilot)
+        assert system_clipboard[-1] == "cd /w && claude 'x'"
+        assert any(n.message.startswith("Alacritty didn't open a window: IPC socket not found: the command")
+                   for n in app._notifications)
+
+
+async def test_alacritty_says_window_not_tab(tmp_path, monkeypatch):
+    monkeypatch.setattr(ask_agent, "launch", lambda cwd, prompt, settings: ask_agent.Launched(["alacritty"], "window"))
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("C", *"x", "enter")
+        await settle(app, pilot)
+        assert any(n.message.startswith("Agent started in a new window") for n in app._notifications)
+
+
+async def test_alacritty_tab_refused_points_to_accessibility(tmp_path, monkeypatch):
+    monkeypatch.setattr(ask_agent, "launch", lambda cwd, prompt, settings: ask_agent.Launched(
+        ["alacritty"], "window", "couldn't open a tab (not allowed to send keystrokes)"))
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("C", *"x", "enter")
+        await settle(app, pilot)
+        assert any("not allowed to send keystrokes" in n.message and "Accessibility" in n.message
+                   for n in app._notifications)
