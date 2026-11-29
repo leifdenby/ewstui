@@ -28,7 +28,7 @@ class CalendarView(DataTable):
         Binding("k", "cursor_up", "Up", show=False),
         Binding("g", "cursor_top", "Top", show=False),
         Binding("G", "cursor_bottom", "Bottom", show=False),
-        Binding("l", "select_cursor", "Open", show=False),
+        Binding("l,o", "select_cursor", "Open", show=False),
         Binding("n", "new_event", "New event"),
         Binding("f", "find_room", "Find room"),
         Binding("d", "delete_event", "Delete"),
@@ -38,8 +38,10 @@ class CalendarView(DataTable):
     ]
 
     class EventOpened(Message):
-        def __init__(self, event_id: str) -> None:
-            self.event_id = event_id
+        """Enter / o / l: show the event in full."""
+
+        def __init__(self, event: EventSummary) -> None:
+            self.event = event
             super().__init__()
 
     class NewEventRequested(Message):
@@ -69,6 +71,7 @@ class CalendarView(DataTable):
         self.cursor_type = "row"
         self.add_columns("Date", "Time", "Subject", "Location")
         self._row = 0  # last highlighted row, to tell which way the cursor moved
+        self._events: dict[str, EventSummary] = {}  # the listed events, by id
 
     def set_events(self, events: list[EventSummary], days: list[date] | None = None) -> None:
         """Events grouped by day, a blank row between days. With `days`,
@@ -77,6 +80,7 @@ class CalendarView(DataTable):
         before today are greyed out, and the cursor starts at today (or the
         first day after it)."""
         self.clear()
+        self._events = {ev.id: ev for ev in events}
         today = date.today()
         by_day: dict[date, list[EventSummary]] = {}
         for ev in sorted(events, key=lambda e: e.start):
@@ -121,8 +125,8 @@ class CalendarView(DataTable):
 
     def action_select_cursor(self) -> None:
         eid = self._current_event_id()
-        if eid:
-            self.post_message(self.EventOpened(eid))
+        if eid and eid in self._events:
+            self.post_message(self.EventOpened(self._events[eid]))
 
     def action_new_event(self) -> None:
         self.post_message(self.NewEventRequested())
@@ -154,5 +158,3 @@ class CalendarView(DataTable):
             self.move_cursor(row=max(0, min(self.row_count - 1, event.cursor_row + step)))
             return
         self._row = event.cursor_row
-        if key and not key.startswith(EMPTY_DAY):
-            self.post_message(self.EventOpened(key))

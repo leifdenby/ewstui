@@ -25,6 +25,23 @@ numbers [Semantic Versioning](https://semver.org/).
 - `ewstui search --query QUERY` (repeatable) searches for several
   things in one run (e.g. a name and an address), and
   `--exclude-subject WORD` (repeatable) drops hits by subject.
+- Calendar: Enter (or `o` / `l`) on an event opens it in full: when, where,
+  the organizer, your own answer, who's invited and whether they
+  accepted, declined or haven't answered, the rooms, and the
+  description. It opens at once, and the attendees and description are
+  filled in from the server in the background. In the popup, `i`
+  accepts, tentatively accepts or declines the meeting, or changes the
+  answer you gave (with a note, sent or only in your calendar, and a new
+  time to propose, as for an invite in the mail). `U` opens a link from
+  the description, `Y` copies the description, `T` joins its Teams
+  meeting and `d` deletes it.
+
+### Fixed
+
+- Calendar: moving the cursor no longer fetches the whole week from the
+  server on every step, which froze the calendar on slow servers. It
+  was being drawn into the mail reading pane, which is hidden in the
+  Calendar tab, so nothing was visible anyway.
 
 ### Changed
 

@@ -65,7 +65,11 @@ def opened(monkeypatch) -> list:
 def make_app(tmp_path) -> EwstuiApp:
     cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt")])
     calendar = DemoCalendarClient()
-    return EwstuiApp(DemoMailClient(calendar=calendar, with_invites=True), calendar, cfg)
+    app = EwstuiApp(DemoMailClient(calendar=calendar, with_invites=True), calendar, cfg)
+    # From today: the demo events are today, and at the weekend the
+    # default (the coming working week) wouldn't show them.
+    app.calendar_range_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return app
 
 
 async def settle(app, pilot):
@@ -213,16 +217,35 @@ def test_live_get_event_has_the_text_and_attendees():
         id="ev1", changekey="c", subject="Sync", location="Room 4B", is_all_day=False,
         start=EWSDateTime(2026, 10, 14, 8, tzinfo=utc), end=EWSDateTime(2026, 10, 14, 9, tzinfo=utc),
         organizer=Mailbox(email_address="me@corp.example"), text_body="Agenda",
-        required_attendees=[Attendee(mailbox=Mailbox(email_address="a@corp.example"), response_type="Unknown")],
-        optional_attendees=[Attendee(mailbox=Mailbox(email_address="b@corp.example"), response_type="Unknown")],
-        resources=[Attendee(mailbox=Mailbox(email_address="room@corp.example"), response_type="Unknown")],
+        required_attendees=[Attendee(mailbox=Mailbox(email_address="a@corp.example", name="Ann"),
+                                     response_type="Accept")],
+        optional_attendees=[Attendee(mailbox=Mailbox(email_address="b@corp.example"), response_type="Decline")],
+        resources=[Attendee(mailbox=Mailbox(email_address="room@corp.example", name="Room 4B"),
+                            response_type="Unknown")],
+        my_response_type="Tentative",
     )
-    client = CalendarClient(SimpleNamespace(calendar=SimpleNamespace(get=lambda id: item)))
+    asked = []
+
+    class Query:
+        def only(self, *fields):
+            asked.extend(fields)
+            return self
+
+        def get(self, id):
+            return item
+
+    client = CalendarClient(SimpleNamespace(calendar=SimpleNamespace(all=Query)))
     client.tz = utc
     detail = client.get_event("ev1")
     assert (detail.attendees, detail.resources, detail.body_text) == (["a@corp.example", "b@corp.example"],
                                                                       ["room@corp.example"], "Agenda")
     assert detail.start == datetime(2026, 10, 14, 8)
+    assert detail.optional_attendees == ["b@corp.example"]
+    assert detail.responses == {"a@corp.example": "Accept", "b@corp.example": "Decline",
+                                "room@corp.example": "Unknown"}
+    assert detail.names == {"a@corp.example": "Ann", "room@corp.example": "Room 4B"}
+    assert detail.my_response == "Tentative"
+    assert "mime_content" not in asked and "text_body" in asked  # never the whole raw item
 
 
 def test_live_create_event_invites_attendees(monkeypatch):
