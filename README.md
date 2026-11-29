@@ -930,7 +930,8 @@ Deleted Items by hand. Pressing `d` *inside* Deleted Items soft-deletes
 the message (only recoverable via Outlook/OWA's "Recover deleted
 items") and can't be undone with `u`.
 
-**Calendar**: `n` new event, `f` find a free meeting room, `d` delete
+**Calendar**: `n` new event (starting when the event under the cursor
+ends; on a day with nothing on, at 09:00), `f` find a free meeting room, `d` delete
 event, `[`/`]` shift the visible date range.
 
 **Finding a room** (`f` in the Calendar tab): shows one day as a grid —

@@ -46,7 +46,12 @@ class CalendarView(DataTable):
             super().__init__()
 
     class NewEventRequested(Message):
-        pass
+        """n: a new event, starting after the selected one (or on its day)."""
+
+        def __init__(self, day: date | None = None, after: EventSummary | None = None) -> None:
+            self.day = day  # the day the cursor is on
+            self.after = after  # the event the cursor is on
+            super().__init__()
 
     class FindRoomRequested(Message):
         """f: check which meeting rooms are free, then book one."""
@@ -158,7 +163,30 @@ class CalendarView(DataTable):
             self.post_message(self.EventOpened(self._events[eid]))
 
     def action_new_event(self) -> None:
-        self.post_message(self.NewEventRequested())
+        """n: a new event, after the one under the cursor (or on its day)."""
+        eid = self._current_event_id()
+        if eid and eid in self._events:
+            self.post_message(self.NewEventRequested(after=self._events[eid]))
+            return
+        self.post_message(self.NewEventRequested(day=self.find_cursor_day()))
+
+    def find_cursor_day(self) -> date | None:
+        """Find the day of a "nothing on" row under the cursor.
+
+        Returns
+        -------
+        date or None
+            That day, or None on an event or the gap between days.
+        """
+        if self.row_count == 0:
+            return None
+        try:
+            key = self.coordinate_to_cell_key(self.cursor_coordinate).row_key.value
+        except Exception:
+            return None
+        if key and key.startswith(EMPTY_DAY):
+            return date.fromisoformat(key[len(EMPTY_DAY):])
+        return None
 
     def action_find_room(self) -> None:
         self.post_message(self.FindRoomRequested())
