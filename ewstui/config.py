@@ -84,6 +84,9 @@ class Config:
     rooms: list = field(default_factory=list)
     # Folder pane order and hidden folders (config file only, see folder_tree.py)
     folder_prefs: FolderPrefs = field(default_factory=FolderPrefs)
+    # The calendar tab as an agenda list or a week grid (v switches; saved
+    # in the profile, config file only, see config_file.read_calendar_view)
+    calendar_view: str = "agenda"
     # Your address book and the note folders it syncs from (config file
     # [contacts] only, see contacts.py). None: no address book.
     contacts_path: Path | None = None
@@ -274,6 +277,7 @@ def config_from_args(argv: list[str] | None = None) -> Config:
         profile = config_file.account_settings(doc, account) if account else {}
         rooms = config_file.account_rooms(doc, account) if account else []
         folder_prefs = config_file.account_folder_prefs(doc, account) if account else FolderPrefs()
+        calendar_view = config_file.read_calendar_view(doc, account) if account else "agenda"
         contacts_path, contacts_sync_from = config_file.read_contacts_settings(doc, config_path)
         agent = config_file.read_agent_settings(doc, config_path)
     except config_file.ConfigFileError as e:
@@ -309,6 +313,7 @@ def config_from_args(argv: list[str] | None = None) -> Config:
         pending_account_updates=explicit if ns.account else {},
         rooms=rooms,
         folder_prefs=folder_prefs,
+        calendar_view=calendar_view,
         contacts_path=contacts_path,
         contacts_sync_from=contacts_sync_from,
         agent=agent,

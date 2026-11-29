@@ -71,6 +71,14 @@ CALENDAR_KEYS = [
     ("[ / ]", "previous / next week"),
     ("f", "find a free meeting room"),
     ("T", "join its Teams meeting / make it one in Teams"),
+    ("v", "agenda list / week grid (remembered with --account)"),
+]
+
+WEEK_GRID_KEYS = [
+    ("h / l", "previous / next day"),
+    ("j / k", "next / previous event that day"),
+    ("g / G", "the day's first / last event"),
+    ("Ctrl+u / d", "earlier / later in the day (mouse wheel too)"),
 ]
 
 ROOM_KEYS = [
@@ -128,7 +136,7 @@ HELP_COLUMNS = {
         [("GLOBAL", GLOBAL_KEYS)],
     ],
     "calendar": [
-        [("CALENDAR", CALENDAR_KEYS), ("FIND A ROOM", ROOM_KEYS)],
+        [("CALENDAR", CALENDAR_KEYS), ("WEEK GRID", WEEK_GRID_KEYS), ("FIND A ROOM", ROOM_KEYS)],
         [("GLOBAL", GLOBAL_KEYS)],
     ],
 }
@@ -147,7 +155,8 @@ STATUS_HINTS = {
     "event": "new event · h/l j/k [ ] pick a day · v select days · n next date · Tab next field · Ctrl+S create · Ctrl+T in Teams · Esc close",
     "messages": "{open} open · r reply · f forward · d delete · m move · A archive · / search · t threads · ? help",
     "preview": "j/k scroll · Ctrl+d/u half page · r reply · m move · A archive · P priority · y/Y copy · h back · ? help",
-    "calendar": "j/k event · Enter details · n new · f find a room · T open in Teams · [ ] earlier/later · ? help",
+    "calendar": "j/k event · Enter details · n new · f find a room · T open in Teams · [ ] earlier/later · v week grid · ? help",
+    "calendar-week": "h/l day · j/k event · Enter details · n new · f room · T Teams · [ ] week · Ctrl+u/d hours · v agenda · ? help",
     "priority": "A-Z priority · V select · x done · Enter jump to email · ? help",
     "visual": "{count} selected · j/k extend · d delete · A archive · m move · Space read · P priority · Esc cancel",
 }

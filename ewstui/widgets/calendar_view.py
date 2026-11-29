@@ -35,6 +35,7 @@ class CalendarView(DataTable):
         Binding("T", "open_in_teams", "Open in Teams"),
         Binding("[", "prev_range", "Earlier", show=False),
         Binding("]", "next_range", "Later", show=False),
+        Binding("v", "toggle_view", "Week grid", show=False),
     ]
 
     class EventOpened(Message):
@@ -66,6 +67,9 @@ class CalendarView(DataTable):
         def __init__(self, direction: int) -> None:
             self.direction = direction  # -1 or +1
             super().__init__()
+
+    class ViewToggleRequested(Message):
+        """v: switch between this agenda list and the week grid."""
 
     def on_mount(self) -> None:
         self.cursor_type = "row"
@@ -115,6 +119,31 @@ class CalendarView(DataTable):
         key = cell_key.row_key.value
         return None if not key or key.startswith((GAP, EMPTY_DAY)) else key
 
+    def find_cursor_event_id(self) -> str | None:
+        """Find the id of the event under the cursor.
+
+        Returns
+        -------
+        str or None
+            The event's id, or None on a day with nothing on.
+        """
+        return self._current_event_id()
+
+    def move_to_event(self, event_id: str) -> None:
+        """Put the cursor on an event, if it's listed.
+
+        Parameters
+        ----------
+        event_id : str
+            The event's id.
+        """
+        try:
+            row = self.get_row_index(event_id)
+        except Exception:  # noqa: BLE001 - not listed (e.g. an event spanning days, listed on its first)
+            return
+        self._row = row
+        self.move_cursor(row=row)
+
     def action_cursor_top(self) -> None:
         if self.row_count:
             self.move_cursor(row=0)
@@ -149,6 +178,10 @@ class CalendarView(DataTable):
 
     def action_next_range(self) -> None:
         self.post_message(self.RangeShiftRequested(1))
+
+    def action_toggle_view(self) -> None:
+        """v: show the week grid instead."""
+        self.post_message(self.ViewToggleRequested())
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         key = event.row_key.value if event.row_key is not None else None

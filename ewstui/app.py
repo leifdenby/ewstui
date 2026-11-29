@@ -58,6 +58,7 @@ from .widgets.folder_list import FolderList
 from .widgets.message_table import MessageTable
 from .widgets.preview import PreviewPane
 from .widgets.priority_view import PriorityView
+from .widgets.week_grid import WeekGrid
 
 log = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ class EwstuiApp(App):
         height: 1fr;
         background: $background;
     }
-    #messages, #preview, #calendar, #priority {
+    #messages, #preview, #calendar, #calendar-week, #priority {
         background: $background;
     }
     /* Message list + reading pane, right of the folders. "columns": side
@@ -264,7 +265,7 @@ class EwstuiApp(App):
         height: 1fr;
         padding: 0 1;
     }
-    #calendar {
+    #calendar, #calendar-week {
         height: 1fr;
     }
     #priority {
@@ -378,6 +379,7 @@ class EwstuiApp(App):
                 yield MessageTable(id="messages", threaded=self.config.threads, date_groups=self.config.date_groups)
                 yield PreviewPane(id="preview")
         yield CalendarView(id="calendar", classes="hidden")
+        yield WeekGrid(id="calendar-week", classes="hidden")
         yield PriorityView(id="priority", classes="hidden")
         yield StatusBar(id="statusbar")
 
@@ -1064,7 +1066,21 @@ class EwstuiApp(App):
             return
         days = [start.date() + timedelta(days=i) for i in range(self.calendar_range_days)]
         self.query_one("#calendar", CalendarView).set_events(events, days)
+        self.query_one("#calendar-week", WeekGrid).set_events(events, days)
         self._update_status()
+
+    def _find_calendar_widget(self) -> CalendarView | WeekGrid:
+        """Find the calendar tab's widget in use: the agenda list or the
+        week grid (config `calendar_view`, v switches).
+
+        Returns
+        -------
+        CalendarView or WeekGrid
+            The widget.
+        """
+        if self.config.calendar_view == "week":
+            return self.query_one("#calendar-week", WeekGrid)
+        return self.query_one("#calendar", CalendarView)
 
     # -- mail pane events -------------------------------------------------
 
@@ -2321,7 +2337,8 @@ class EwstuiApp(App):
         # The main view's focus, even while a popup (help, links, …) has its
         # own: the hints describe the view underneath and stay put.
         focused = self.screen_stack[0].focused
-        pane = {FolderList: "folders", MessageTable: "messages", PreviewPane: "preview"}.get(type(focused), mode)
+        pane = {FolderList: "folders", MessageTable: "messages", PreviewPane: "preview",
+                WeekGrid: "calendar-week"}.get(type(focused), mode)
         if focused is not None and any(isinstance(a, EventFromEmailPanel) for a in focused.ancestors_with_self):
             pane = "event"
         if isinstance(focused, SearchBar):
@@ -2378,7 +2395,8 @@ class EwstuiApp(App):
             status.info = f"{n} items"
         else:
             end = self.calendar_range_start + timedelta(days=self.calendar_range_days - 1)
-            top.items = (("Calendar", "normal"), (f"{self.calendar_range_start:%d %b} – {end:%d %b}", "dim"))
+            top.items = (("Calendar", "normal"), (f"{self.calendar_range_start:%d %b} – {end:%d %b}", "dim"),
+                         ("week grid" if self.config.calendar_view == "week" else "agenda", "dim"))
             status.info = ""
 
     def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
@@ -2389,6 +2407,7 @@ class EwstuiApp(App):
         views = {"mail": "#main", "priority": "#priority", "calendar": "#calendar"}
         for name, selector in views.items():
             self.query_one(selector).set_class(name != mode, "hidden")
+        self._show_calendar_widget(mode == "calendar")
         self._set_mode_status(mode)
         if mode == "mail":
             self.query_one("#messages", MessageTable).focus()
@@ -2400,7 +2419,49 @@ class EwstuiApp(App):
             self.query_one("#priority", PriorityView).focus()
         else:
             self.load_calendar_range()
-            self.query_one("#calendar", CalendarView).focus()
+            self._find_calendar_widget().focus()
+
+    def _show_calendar_widget(self, visible: bool) -> None:
+        """Show the calendar tab's widget in use (agenda or week grid) and
+        hide the other.
+
+        Parameters
+        ----------
+        visible : bool
+            Whether the calendar tab is the one shown.
+        """
+        week = self.config.calendar_view == "week"
+        self.query_one("#calendar", CalendarView).set_class(not (visible and not week), "hidden")
+        self.query_one("#calendar-week", WeekGrid).set_class(not (visible and week), "hidden")
+
+    def on_calendar_view_view_toggle_requested(self, event: CalendarView.ViewToggleRequested) -> None:
+        """v: switch the calendar between the agenda list and the week grid,
+        keeping the cursor's event, and remember the choice in the profile.
+
+        Parameters
+        ----------
+        event : CalendarView.ViewToggleRequested
+            The request.
+        """
+        agenda, grid = self.query_one("#calendar", CalendarView), self.query_one("#calendar-week", WeekGrid)
+        if self.config.calendar_view == "week":
+            current = grid.find_cursor_event()
+            self.config.calendar_view = "agenda"
+            if current is not None:
+                agenda.move_to_event(current.id)
+        else:
+            current_id = agenda.find_cursor_event_id()
+            self.config.calendar_view = "week"
+            if current_id is not None:
+                grid.move_to_event(current_id)
+        self._show_calendar_widget(True)
+        self._find_calendar_widget().focus()
+        self._update_status()
+        if self.config.account and self.config.config_path:
+            try:
+                config_file.save_calendar_view(self.config.config_path, self.config.account, self.config.calendar_view)
+            except (OSError, config_file.ConfigFileError) as e:
+                self.notify(f"Couldn't save the calendar view: {e}", severity="warning", timeout=8)
 
     def action_undo(self) -> None:
         if self._pending_removal:

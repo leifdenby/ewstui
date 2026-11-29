@@ -58,7 +58,8 @@ PATH_KEYS = {"token_cache", "priority_file", "attachment_dir"}
 # Profile keys that aren't CLI options: set by editing the file or from the
 # app, and read separately (see account_rooms, account_folder_prefs).
 FOLDER_KEYS = ("folder_order", "hidden_folders", "shown_folders")
-FILE_ONLY_KEYS = ("rooms", *FOLDER_KEYS)
+FILE_ONLY_KEYS = ("rooms", "calendar_view", *FOLDER_KEYS)
+CALENDAR_VIEWS = ("agenda", "week")  # the calendar tab's list / week grid (v switches)
 
 
 class ConfigFileError(ValueError):
@@ -182,6 +183,66 @@ def save_folder_prefs(path: Path, name: str, prefs: FolderPrefs, names: dict[str
             array.add_line(fid, comment=names.get(fid) or None)
         array.add_line(indent="")
         table[key] = array
+    path.write_text(tomlkit.dumps(doc))
+    path.chmod(0o600)
+
+
+def read_calendar_view(doc: TOMLDocument, name: str) -> str:
+    """The calendar view the account last used (`calendar_view = "week"`
+    in [accounts.NAME], saved when v switches it).
+
+    Parameters
+    ----------
+    doc : TOMLDocument
+        The loaded config file.
+    name : str
+        The account.
+
+    Returns
+    -------
+    str
+        "agenda" (the default) or "week".
+
+    Raises
+    ------
+    ConfigFileError
+        On a value other than those two.
+    """
+    table = doc.get("accounts", {}).get(name) or {}
+    view = str(table.get("calendar_view", "agenda"))
+    if view not in CALENDAR_VIEWS:
+        raise ConfigFileError(f"[accounts.{name}] calendar_view must be one of: {', '.join(CALENDAR_VIEWS)}")
+    return view
+
+
+def save_calendar_view(path: Path, name: str, view: str) -> None:
+    """Remember the calendar view in [accounts.NAME] (the default,
+    "agenda", is left out of the file).
+
+    Parameters
+    ----------
+    path : Path
+        The config file.
+    name : str
+        The account.
+    view : str
+        "agenda" or "week".
+
+    Raises
+    ------
+    ConfigFileError
+        If the account isn't in the file, or `view` isn't a known view.
+    """
+    if view not in CALENDAR_VIEWS:
+        raise ConfigFileError(f"unknown calendar view {view!r}")
+    doc = load(path)
+    table = doc.get("accounts", {}).get(name)
+    if table is None:
+        raise ConfigFileError(f"no [accounts.{name}] in {path}")
+    if view == "agenda":
+        table.pop("calendar_view", None)
+    else:
+        table["calendar_view"] = view
     path.write_text(tomlkit.dumps(doc))
     path.chmod(0o600)
 
