@@ -6,6 +6,13 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-11-29
+
+Calendar events open in full (attendees, answers, description) and can be
+answered from there; a week grid next to the agenda; `C` works in
+Alacritty; folder trees and searches can be exported. Nothing to do on
+upgrade: existing config files keep working.
+
 ### Added
 
 - Paths in `config.toml` (account paths such as `priority_file` and
@@ -17,6 +24,7 @@ numbers [Semantic Versioning](https://semver.org/).
 - `ewstui folders [--filter TEXT] [--hidden] [--json]` lists every mail
   folder's path, as `ewstui export` takes it, with its total and unread
   counts.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 - `ewstui export FOLDER --recursive --out DIR` exports every non-empty
   folder under FOLDER into its own subdirectory `DIR/<relative path>/`
   (each a normal, separately refreshable export) and lists them in
@@ -24,13 +32,16 @@ numbers [Semantic Versioning](https://semver.org/).
   the whole tree, including subfolders created since. Prints one line
   per folder; `--subfolder NAME` (repeatable) restricts a run to part of
   the tree.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 - `ewstui search QUERY --export DIR [--thread] [--no-attachments]`
   exports the hits; with `--thread` each conversation is looked up once.
   The search is recorded in `index.json` (`source.kind: "search"`), so
   `ewstui export --update DIR` runs it again and adds new hits.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 - `ewstui search --query QUERY` (repeatable) searches for several
   things in one run (e.g. a name and an address), and
   `--exclude-subject WORD` (repeatable) drops hits by subject.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 - Calendar: Enter (or `o` / `l`) on an event opens it in full: when, where,
   the organizer, your own answer, who's invited and whether they
   accepted, declined or haven't answered, the rooms, and the
@@ -97,14 +108,17 @@ numbers [Semantic Versioning](https://semver.org/).
   while its subfolders do, and says how many subfolders and emails there
   are (pointing to `--recursive`), instead of quietly writing an empty
   export.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 - `ewstui export --with-sent` finds your replies with one Sent Items
   search per 50 of the folder's conversations, instead of paging through
   Sent Items back to the folder's oldest email. The same replies are
   found, but a folder with mail from years ago no longer takes minutes.
   `scripts/time_with_sent.py` times both ways against a real mailbox.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 - `ewstui export` shows progress when stderr isn't a terminal too: a
   plain line when each folder starts and every 50 emails in bigger ones,
   flushed at once, instead of nothing until the end.
+  [\#21](https://github.com/leifdenby/ewstui/pull/21), @leifdenby
 
 ## [0.1.0] — 2026-11-20
 
@@ -172,5 +186,6 @@ Textual and exchangelib. Install with `uv tool install ewstui` (or
 
 Requires Python 3.10+. MIT licence.
 
-[Unreleased]: https://github.com/leifdenby/ewstui/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/leifdenby/ewstui/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/leifdenby/ewstui/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/leifdenby/ewstui/releases/tag/v0.1.0
