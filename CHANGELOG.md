@@ -50,6 +50,7 @@ numbers [Semantic Versioning](https://semver.org/).
   narrow terminal fewer days are shown, around the cursor. With
   `--account` the choice is remembered (`calendar_view = "week"` in the
   profile).
+  [\#24](https://github.com/leifdenby/ewstui/pull/24), @leifdenby
 
 ### Fixed
 
