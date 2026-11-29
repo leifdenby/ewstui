@@ -3,6 +3,7 @@
 first, then the rest in folder-pane order; typing narrows and ranks the
 list with an fzf-style fuzzy match on each folder's full path.
 """
+
 from __future__ import annotations
 
 from rich.text import Text
@@ -43,7 +44,9 @@ def fuzzy_score(query: str, text: str) -> int | None:
                 row[j] = gain
                 continue
             candidates = [
-                score + gain + (CONSECUTIVE_BONUS if pj == j - 1 else -min(j - pj - 1, MAX_GAP_PENALTY))
+                score
+                + gain
+                + (CONSECUTIVE_BONUS if pj == j - 1 else -min(j - pj - 1, MAX_GAP_PENALTY))
                 for pj, score in best.items()
                 if pj < j
             ]
@@ -64,7 +67,7 @@ def folder_paths(folders: list[FolderSummary]) -> dict[str, str]:
     paths: dict[str, str] = {}
     stack: list[str] = []
     for i, f in enumerate(folders):
-        del stack[f.depth:]
+        del stack[f.depth :]
         stack.append(f.name)
         if skip_root and i == 0:
             continue
@@ -132,7 +135,11 @@ class MoveToFolderScreen(ModalScreen[str | None]):
     """
 
     def __init__(
-        self, subject: str, folders: list[FolderSummary], recent_ids: list[str], current_id: str | None
+        self,
+        subject: str,
+        folders: list[FolderSummary],
+        recent_ids: list[str],
+        current_id: str | None,
     ) -> None:
         super().__init__()
         self._subject = subject
@@ -147,7 +154,9 @@ class MoveToFolderScreen(ModalScreen[str | None]):
             yield Label(f"Move “{self._subject}” to…", markup=False)
             yield Input(placeholder="Type to filter folders", id="move-query")
             yield ListView(id="move-results")
-            yield Label("↓/↑ or Ctrl+n/p choose · Enter move · Esc cancel", id="move-help", markup=False)
+            yield Label(
+                "↓/↑ or Ctrl+n/p choose · Enter move · Esc cancel", id="move-help", markup=False
+            )
 
     def on_mount(self) -> None:
         self._refresh_list("")

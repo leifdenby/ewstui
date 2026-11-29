@@ -4,11 +4,11 @@ import subprocess
 from types import SimpleNamespace
 
 import pytest
+from test_keychain import ARGS, KEY, answer, login, typed  # noqa: F401 - shared fixtures
 
 from ewstui import __main__ as entry
 from ewstui import onepassword
 from ewstui.config import config_from_args
-from test_keychain import ARGS, KEY, answer, login, typed  # noqa: F401 - shared fixtures
 
 REF = "op://Work/Exchange/password"
 OP_ARGS = [*ARGS, "--password-op-ref", REF]
@@ -45,7 +45,9 @@ def test_failed_op_read_falls_back_to_prompt(login, typed, answer, op, memory_ke
     assert memory_keyring.items == {}
 
 
-def test_failed_op_read_without_terminal_fails_clearly(login, typed, answer, op, monkeypatch, capsys):
+def test_failed_op_read_without_terminal_fails_clearly(
+    login, typed, answer, op, monkeypatch, capsys
+):
     op["secret"] = None
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert entry.main([*OP_ARGS, "--no-keychain"]) == 1
@@ -59,7 +61,9 @@ def test_env_password_wins_over_1password(login, typed, answer, op, monkeypatch)
     assert op["refs"] == []
 
 
-def test_rejected_1password_password_reported_not_deleted(login, typed, answer, op, memory_keyring, capsys):
+def test_rejected_1password_password_reported_not_deleted(
+    login, typed, answer, op, memory_keyring, capsys
+):
     memory_keyring.items[KEY] = "keychain-password"
     login.reject = True
     assert entry.main(OP_ARGS) == 1

@@ -2,6 +2,7 @@
 email: the working days (Mon–Fri) as columns, a few weeks as rows, and in
 each day the time slots you have something ("09:00–09:15 Standup").
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -83,7 +84,9 @@ class WeekCalendar(Widget, can_focus=True):
         self.weeks = weeks
         self.today = today or date.today()
         # This week; at the weekend (this week's working days are over) the next.
-        self.first = monday_of(self.today) + (timedelta(weeks=1) if self.today.weekday() >= WORKDAYS else timedelta())
+        self.first = monday_of(self.today) + (
+            timedelta(weeks=1) if self.today.weekday() >= WORKDAYS else timedelta()
+        )
         self.events: list | None = None  # None while being looked up
         self.cursor = self.today if self.today.weekday() < WORKDAYS else self.first
         self.picked: set[date] = set()  # days chosen with Space
@@ -163,27 +166,43 @@ class WeekCalendar(Widget, can_focus=True):
 
     def render(self) -> Content:
         c = self.app.theme_variables
-        dim, accent, key = c.get("tux-dim", "grey50"), c.get("accent", "blue"), c.get("tux-key", "yellow")
+        dim, accent, key = (
+            c.get("tux-dim", "grey50"),
+            c.get("accent", "blue"),
+            c.get("tux-key", "yellow"),
+        )
         col = max(8, (self.size.width - (WORKDAYS - 1)) // WORKDAYS)
         gap = Content(" ")
-        lines = [Content.from_markup(f"[b {accent}]$t[/]", t="Your calendar")]  # its keys are in the hint bar
+        lines = [
+            Content.from_markup(f"[b {accent}]$t[/]", t="Your calendar")
+        ]  # its keys are in the hint bar
         days = by_day(self.events or [], self.first, self.last)
         now = datetime.now()
         for week in range(self.weeks):
             monday = self.first + timedelta(weeks=week)
             week_days = [monday + timedelta(days=i) for i in range(WORKDAYS)]
-            lines.append(Content.from_markup(f"[{dim}]$r[/]", r="─" * (col * WORKDAYS + WORKDAYS - 1)))
+            lines.append(
+                Content.from_markup(f"[{dim}]$r[/]", r="─" * (col * WORKDAYS + WORKDAYS - 1))
+            )
             header = Content("")
             chosen = set(self.chosen()) if (self.picked or self.anchor is not None) else set()
             for i, day in enumerate(week_days):
                 mark = "✓ " if day in chosen else ""
                 label = f"{mark}{day:%a %d %b}".ljust(col)[:col]
-                style = f"b reverse {accent}" if day == self.today else f"b {dim}" if day < self.today else "b"
+                style = (
+                    f"b reverse {accent}"
+                    if day == self.today
+                    else f"b {dim}"
+                    if day < self.today
+                    else "b"
+                )
                 if day in chosen:
                     style = f"b {c.get('tux-mode-fg', 'black')} on {c.get('tux-mode-bg', 'blue')}"
                 if self.has_focus and day == self.cursor:
                     style += " underline reverse"
-                header += Content.from_markup(f"[{style}]$l[/]", l=label) + (gap if i < WORKDAYS - 1 else Content(""))
+                header += Content.from_markup(f"[{style}]$l[/]", l=label) + (
+                    gap if i < WORKDAYS - 1 else Content("")
+                )
             lines.append(header)
             if self.events is None:
                 lines.append(Content.from_markup(f"[{dim}]$t[/]", t="checking your calendar…"))
@@ -195,10 +214,18 @@ class WeekCalendar(Widget, can_focus=True):
                     todays = days.get(day, [])
                     if row < len(todays):
                         e = todays[row]
-                        past = (e.end if not e.is_all_day else datetime.combine(day, datetime.max.time())) < now
+                        past = (
+                            e.end
+                            if not e.is_all_day
+                            else datetime.combine(day, datetime.max.time())
+                        ) < now
                         text = slot_text(e, col).ljust(col)
                         color = dim if past else (key if e.is_all_day else "")
-                        cell = Content.from_markup(f"[{color}]$t[/]", t=text) if color else Content(text)
+                        cell = (
+                            Content.from_markup(f"[{color}]$t[/]", t=text)
+                            if color
+                            else Content(text)
+                        )
                     elif row == 0:
                         cell = Content.from_markup(f"[{dim}]$t[/]", t="free".ljust(col))
                     else:

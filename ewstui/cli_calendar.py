@@ -5,6 +5,7 @@ command line, as text or JSON (e.g. to look back over a year's trips).
 Works on the CalendarClient interface only (list_events), so the demo
 backend stands in for tests.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, time

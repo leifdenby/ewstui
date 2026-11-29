@@ -10,6 +10,7 @@ otherwise by folder_picker.fuzzy_score. A path you type yourself (~/…,
 /…) that exists is offered first. Folders used before, and the usual
 attachment folder, come first while nothing is typed.
 """
+
 from __future__ import annotations
 
 import logging
@@ -30,7 +31,17 @@ from .folder_picker import fuzzy_score
 
 log = logging.getLogger(__name__)
 
-SKIP = {"Library", "node_modules", "__pycache__", "venv", "site-packages", "Applications", "build", "dist", "target"}
+SKIP = {
+    "Library",
+    "node_modules",
+    "__pycache__",
+    "venv",
+    "site-packages",
+    "Applications",
+    "build",
+    "dist",
+    "target",
+}
 MAX_DEPTH = 4
 MAX_DIRS = 20000
 # With fzf doing the matching, a much bigger list is still instant.
@@ -50,7 +61,13 @@ def fzf_filter(lines: list[str], query: str) -> list[str] | None:
     if fzf is None:
         return None
     try:
-        done = subprocess.run([fzf, "--filter", query], input="\n".join(lines), capture_output=True, text=True, timeout=10)
+        done = subprocess.run(
+            [fzf, "--filter", query],
+            input="\n".join(lines),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
     except (OSError, subprocess.SubprocessError):
         log.info("fzf failed", exc_info=True)
         return None
@@ -102,7 +119,9 @@ def display(path: Path, root: Path) -> str:
 def typed_path(query: str, root: Path) -> Path | None:
     """A folder typed out in full (~/..., /...) that exists."""
     q = query.strip()
-    if q == "~" or q.startswith("~/"):  # (not "~name": that'd be another user's home — "~N" is just typing)
+    if q == "~" or q.startswith(
+        "~/"
+    ):  # (not "~name": that'd be another user's home — "~N" is just typing)
         path = root / q[2:]
     elif q.startswith("/"):
         path = Path(q)
@@ -123,7 +142,9 @@ def split_input(text: str, home: Path) -> tuple[Path, str]:
         return home, ""
     if "/" in t and (t.startswith("~/") or t.startswith("/")):
         head, _, tail = t.rpartition("/")
-        base = home / head[2:] if head.startswith("~/") else home if head == "~" else Path(head or "/")
+        base = (
+            home / head[2:] if head.startswith("~/") else home if head == "~" else Path(head or "/")
+        )
         try:
             if base.is_dir():
                 return base, tail
@@ -141,8 +162,14 @@ def _depth(path: Path, base: Path) -> int:
         return 0
 
 
-def rank(dirs: list[Path], query: str, base: Path, first: list[Path], use_fzf: bool = False,
-         home: Path | None = None) -> list[Path]:
+def rank(
+    dirs: list[Path],
+    query: str,
+    base: Path,
+    first: list[Path],
+    use_fzf: bool = False,
+    home: Path | None = None,
+) -> list[Path]:
     """Display order for the folders under `base` (`dirs`): with nothing
     typed, `first` (recent / usual folders, when searching from ~), `base`
     itself, then the rest shallow first; with a query, the matches —
@@ -199,7 +226,13 @@ class PathPickerScreen(ModalScreen[PickedFolder | None]):
         Binding("tab", "complete", "Into this folder", show=False, priority=True),
         # Cmd+Enter only reaches us in terminals that report Cmd (kitty
         # keyboard protocol); Ctrl+O does the same everywhere.
-        Binding("super+enter,ctrl+o", "choose_and_open", "Save here and open the folder", show=False, priority=True),
+        Binding(
+            "super+enter,ctrl+o",
+            "choose_and_open",
+            "Save here and open the folder",
+            show=False,
+            priority=True,
+        ),
     ]
 
     DEFAULT_CSS = """
@@ -223,15 +256,23 @@ class PathPickerScreen(ModalScreen[PickedFolder | None]):
     }
     """
 
-    def __init__(self, title: str, root: Path | None = None, first: list[Path] | None = None, loader=list_dirs,
-                 use_fzf: bool | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        root: Path | None = None,
+        first: list[Path] | None = None,
+        loader=list_dirs,
+        use_fzf: bool | None = None,
+    ) -> None:
         super().__init__()
         self._title = title
         self.root = root or Path.home()
         self._first = [p for p in (first or []) if p.is_dir()]
         self._loader = loader
         self.use_fzf = fzf_available() if use_fzf is None else use_fzf
-        self._listings: dict[Path, list[Path]] = {}  # base folder -> the folders under it, once listed
+        self._listings: dict[
+            Path, list[Path]
+        ] = {}  # base folder -> the folders under it, once listed
         self._base = self.root  # the folder being searched in (Tab goes deeper)
         self._shown: list[Path] = []
         self._shown_for: str | None = None  # the text the shown list was ranked for
@@ -240,12 +281,19 @@ class PathPickerScreen(ModalScreen[PickedFolder | None]):
         with Vertical(id="path-box"):
             yield Label(self._title, markup=False)
             # (no select-on-focus: after Tab, typing goes on after the completed path)
-            yield Input(placeholder="Type to find a folder under ~ (or type a path)", id="path-query",
-                        select_on_focus=False)
+            yield Input(
+                placeholder="Type to find a folder under ~ (or type a path)",
+                id="path-query",
+                select_on_focus=False,
+            )
             yield ListView(id="path-results")
-            yield Label("↓/↑ or Ctrl+n/p choose · Tab into the folder · Enter save here · "
-                        "Cmd+Enter/Ctrl+O save and open the folder · Esc cancel"
-                    + (" · matching by fzf" if self.use_fzf else ""), id="path-help", markup=False)
+            yield Label(
+                "↓/↑ or Ctrl+n/p choose · Tab into the folder · Enter save here · "
+                "Cmd+Enter/Ctrl+O save and open the folder · Esc cancel"
+                + (" · matching by fzf" if self.use_fzf else ""),
+                id="path-help",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self.query_one("#path-query", Input).focus()

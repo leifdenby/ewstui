@@ -1,5 +1,6 @@
 """The message list keeps some emails visible above and below the cursor
 (vim's scrolloff), and deleting / archiving an email doesn't move the list."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -16,8 +17,14 @@ def long_inbox(n: int = 60) -> DemoMailClient:
     now = datetime.now()
     mail._messages["inbox"] = [
         MessageDetail(
-            id=f"x{i}", changekey="c", subject=f"Email {i}", sender="a@corp.example",
-            received=now - timedelta(hours=i), is_read=True, has_attachments=False, body_text="hi",
+            id=f"x{i}",
+            changekey="c",
+            subject=f"Email {i}",
+            sender="a@corp.example",
+            received=now - timedelta(hours=i),
+            is_read=True,
+            has_attachments=False,
+            body_text="hi",
         )
         for i in range(n)
     ]
@@ -27,8 +34,16 @@ def long_inbox(n: int = 60) -> DemoMailClient:
 def make_app(tmp_path, mail) -> EwstuiApp:
     # No date groups: the emails are an hour apart counting back from now, so
     # where the separator rows fall (and the row numbers) depends on the clock.
-    cfg = config_from_args(["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "todo.txt"),
-                            "--layout", "stacked"])
+    cfg = config_from_args(
+        [
+            "--demo",
+            "--no-date-groups",
+            "--priority-file",
+            str(tmp_path / "todo.txt"),
+            "--layout",
+            "stacked",
+        ]
+    )
     return EwstuiApp(mail, DemoCalendarClient(), cfg)
 
 

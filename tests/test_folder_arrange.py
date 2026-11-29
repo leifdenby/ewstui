@@ -1,5 +1,6 @@
 """The folder pane: only mail folders, your order (V then j/k), hidden
 folders (H, and housekeeping hidden by default), saved per account."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -22,10 +23,14 @@ def f(fid, parent=None, depth=0, hidden_by_default=False) -> FolderSummary:
 
 # inbox (with two subfolders), projects (with one), sent, sync (housekeeping)
 TREE = [
-    f("inbox"), f("backlog", "inbox", 1), f("reference", "inbox", 1),
-    f("projects"), f("deode", "projects", 1),
+    f("inbox"),
+    f("backlog", "inbox", 1),
+    f("reference", "inbox", 1),
+    f("projects"),
+    f("deode", "projects", 1),
     f("sent"),
-    f("sync", hidden_by_default=True), f("conflicts", "sync", 1),
+    f("sync", hidden_by_default=True),
+    f("conflicts", "sync", 1),
 ]
 
 
@@ -35,26 +40,44 @@ def ids(folders):
 
 # -- list_folders ---------------------------------------------------------------
 
+
 def folder(fid, name, cls="IPF.Note", children=()):
-    return SimpleNamespace(id=fid, name=name, folder_class=cls, total_count=1, unread_count=0, children=list(children))
+    return SimpleNamespace(
+        id=fid, name=name, folder_class=cls, total_count=1, unread_count=0, children=list(children)
+    )
 
 
 def test_list_folders_lists_only_mail_folders_below_the_root():
-    root = folder("root", "Top of Information Store", None, [
-        folder("inbox", "Inbox", children=[folder("backlog", "Backlog")]),
-        folder("cal", "Calendar", "IPF.Appointment", [folder("bday", "Birthdays", "IPF.Appointment.Birthday")]),
-        folder("contacts", "Contacts", "IPF.Contact", [folder("odd", "Mail inside contacts")]),
-        folder("yammer", "Yammer Root", "IPF"),
-        folder("history", "Conversation History", None),
-        folder("rss", "RSS-kilder", "IPF.Note.OutlookHomepage"),
-        folder("sync", "Synkroniseringsfejl", children=[folder("conf", "Konflikter")]),
-        folder("f2", "Flyt til F2 - Adgang alle", None),
-        folder("projects", "Projects"),
-    ])
+    root = folder(
+        "root",
+        "Top of Information Store",
+        None,
+        [
+            folder("inbox", "Inbox", children=[folder("backlog", "Backlog")]),
+            folder(
+                "cal",
+                "Calendar",
+                "IPF.Appointment",
+                [folder("bday", "Birthdays", "IPF.Appointment.Birthday")],
+            ),
+            folder("contacts", "Contacts", "IPF.Contact", [folder("odd", "Mail inside contacts")]),
+            folder("yammer", "Yammer Root", "IPF"),
+            folder("history", "Conversation History", None),
+            folder("rss", "RSS-kilder", "IPF.Note.OutlookHomepage"),
+            folder("sync", "Synkroniseringsfejl", children=[folder("conf", "Konflikter")]),
+            folder("f2", "Flyt til F2 - Adgang alle", None),
+            folder("projects", "Projects"),
+        ],
+    )
     listed = MailClient(SimpleNamespace(root=MagicMock(), msg_folder_root=root)).list_folders()
     assert [(x.id, x.depth, x.parent_id) for x in listed] == [
-        ("inbox", 0, None), ("backlog", 1, "inbox"),
-        ("history", 0, None), ("rss", 0, None), ("sync", 0, None), ("conf", 1, "sync"), ("f2", 0, None),
+        ("inbox", 0, None),
+        ("backlog", 1, "inbox"),
+        ("history", 0, None),
+        ("rss", 0, None),
+        ("sync", 0, None),
+        ("conf", 1, "sync"),
+        ("f2", 0, None),
         ("projects", 0, None),
     ]
     assert {x.id for x in listed if x.hidden_by_default} == {"history", "rss", "sync", "conf", "f2"}
@@ -62,10 +85,20 @@ def test_list_folders_lists_only_mail_folders_below_the_root():
 
 # -- arranging ------------------------------------------------------------------
 
+
 def test_arrange_keeps_server_order_without_prefs_and_follows_the_saved_order():
     assert ids(arrange(TREE, [])) == ids(TREE)
     order = ["sent", "projects", "deode", "inbox", "reference", "backlog"]
-    assert ids(arrange(TREE, order)) == ["sent", "projects", "deode", "inbox", "reference", "backlog", "sync", "conflicts"]
+    assert ids(arrange(TREE, order)) == [
+        "sent",
+        "projects",
+        "deode",
+        "inbox",
+        "reference",
+        "backlog",
+        "sync",
+        "conflicts",
+    ]
 
 
 def test_move_among_siblings_takes_subfolders_along():
@@ -84,7 +117,12 @@ def test_move_skips_hidden_siblings():
 def test_hidden_by_default_and_their_subfolders():
     assert hidden_ids(TREE, FolderPrefs()) == {"sync", "conflicts"}
     assert hidden_ids(TREE, FolderPrefs(shown=["sync"])) == set()
-    assert hidden_ids(TREE, FolderPrefs(hidden=["projects"])) == {"projects", "deode", "sync", "conflicts"}
+    assert hidden_ids(TREE, FolderPrefs(hidden=["projects"])) == {
+        "projects",
+        "deode",
+        "sync",
+        "conflicts",
+    }
 
 
 def test_toggle_hidden():
@@ -98,11 +136,14 @@ def test_toggle_hidden():
 
 # -- config file ----------------------------------------------------------------
 
+
 def test_prefs_round_trip_with_folder_names_as_comments(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text('default_account = "work"\n[accounts.work]\nemail = "me@corp.example"\n')
     prefs = FolderPrefs(order=["sent", "inbox"], hidden=["projects"], shown=[])
-    config_file.save_folder_prefs(path, "work", prefs, {"sent": "Sent Items", "inbox": "Inbox", "projects": "Projects"})
+    config_file.save_folder_prefs(
+        path, "work", prefs, {"sent": "Sent Items", "inbox": "Inbox", "projects": "Projects"}
+    )
     text = path.read_text()
     assert '"sent", # Sent Items' in text and "shown_folders" not in text
     assert config_file.account_folder_prefs(tomlkit.parse(text), "work") == prefs
@@ -111,11 +152,15 @@ def test_prefs_round_trip_with_folder_names_as_comments(tmp_path):
 
 # -- in the app -----------------------------------------------------------------
 
+
 def make_app(tmp_path, with_account=True) -> EwstuiApp:
     path = tmp_path / "config.toml"
     path.write_text('default_account = "work"\n[accounts.work]\nemail = "me@corp.example"\n')
     args = ["--demo", "--priority-file", str(tmp_path / "todo.txt")]
-    cfg = config_from_args((["--config", str(path)] if with_account else ["--config", str(tmp_path / "none.toml")]) + args)
+    cfg = config_from_args(
+        (["--config", str(path)] if with_account else ["--config", str(tmp_path / "none.toml")])
+        + args
+    )
     return EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
 
 

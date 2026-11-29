@@ -8,6 +8,7 @@ is a thread of its own. Threads are ordered by their newest message
 they answer. The parent comes from the conversation index — a reply's
 index is its parent's plus 5 bytes.
 """
+
 from __future__ import annotations
 
 import re

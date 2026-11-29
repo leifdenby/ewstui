@@ -1,4 +1,5 @@
 """`m`: move the selected message to a folder via the fuzzy folder picker."""
+
 from __future__ import annotations
 
 import pytest
@@ -41,7 +42,9 @@ def test_fuzzy_score_matches_subsequences_case_insensitively():
     assert fuzzy_score("cra", "Archive") is None  # order matters
     assert fuzzy_score("", "Anything") == 0
     assert fuzzy_score("æb", "Indbakke/Æbler") is not None
-    assert fuzzy_score("pro ews", "Projects/EWS") == fuzzy_score("proews", "Projects/EWS")  # spaces ignored
+    assert fuzzy_score("pro ews", "Projects/EWS") == fuzzy_score(
+        "proews", "Projects/EWS"
+    )  # spaces ignored
 
 
 def test_word_starts_and_runs_beat_scattered_matches():
@@ -109,7 +112,11 @@ async def test_typing_narrows_and_arrows_pick(tmp_path):
             await pilot.press(key)
             await pilot.pause()
             trace.append((key, type(app.screen).__name__, results_list.index))
-        assert trace == [("down", "MoveToFolderScreen", 1), ("ctrl+p", "MoveToFolderScreen", 0), ("ctrl+n", "MoveToFolderScreen", 1)]
+        assert trace == [
+            ("down", "MoveToFolderScreen", 1),
+            ("ctrl+p", "MoveToFolderScreen", 0),
+            ("ctrl+n", "MoveToFolderScreen", 1),
+        ]
         await pilot.press("enter")
         await pilot.pause()
     assert results == [shown(screen)[1]]

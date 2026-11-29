@@ -48,7 +48,9 @@ async def settle(app, pilot) -> None:
 
 
 async def test_typing_in_to_adds_to_what_is_there(tmp_path):
-    screen = ComposeScreen(to="Casey Colleague <colleague@corp.example>", subject="Re: x", context="ctx")
+    screen = ComposeScreen(
+        to="Casey Colleague <colleague@corp.example>", subject="Re: x", context="ctx"
+    )
     async with composing(screen, tmp_path) as (app, pilot):
         to = screen.query_one("#compose-to", RecipientsArea)
         to.focus()
@@ -76,7 +78,9 @@ async def test_vim_in_to_visual_line_drops_addresses(tmp_path):
 
 
 async def test_yank_in_to_put_in_cc(tmp_path):
-    screen = ComposeScreen(to="a@x.test\nCasey Colleague <colleague@corp.example>", cc="c@x.test", context="ctx")
+    screen = ComposeScreen(
+        to="a@x.test\nCasey Colleague <colleague@corp.example>", cc="c@x.test", context="ctx"
+    )
     async with composing(screen, tmp_path) as (app, pilot):
         to = screen.query_one("#compose-to", RecipientsArea)
         cc = screen.query_one("#compose-cc", RecipientsArea)
@@ -188,13 +192,17 @@ def test_live_find_people_uses_resolve_names():
 
     def resolve_names(names, search_scope):
         calls.append((names, search_scope))
-        return [SimpleNamespace(name="Casey Colleague", email_address="casey@corp.example"),
-                SimpleNamespace(name=None, email_address="CASEY@corp.example"),  # the same person twice
-                SimpleNamespace(name="Casey Two", email_address="casey2@corp.example")]
+        return [
+            SimpleNamespace(name="Casey Colleague", email_address="casey@corp.example"),
+            SimpleNamespace(name=None, email_address="CASEY@corp.example"),  # the same person twice
+            SimpleNamespace(name="Casey Two", email_address="casey2@corp.example"),
+        ]
 
     client = MailClient(SimpleNamespace(protocol=SimpleNamespace(resolve_names=resolve_names)))
-    assert client.find_people(" casey ") == [("Casey Colleague", "casey@corp.example"),
-                                             ("Casey Two", "casey2@corp.example")]
+    assert client.find_people(" casey ") == [
+        ("Casey Colleague", "casey@corp.example"),
+        ("Casey Two", "casey2@corp.example"),
+    ]
     assert calls == [(["casey"], "ActiveDirectoryContacts")]
     assert client.find_people("") == []
 

@@ -15,6 +15,7 @@ merged as: built-in defaults < [accounts.NAME] < explicit CLI args
 (see config.config_from_args). tomlkit is used so that saving back
 into a hand-edited file keeps its comments and layout.
 """
+
 from __future__ import annotations
 
 import os
@@ -131,8 +132,7 @@ def account_rooms(doc: TOMLDocument, name: str) -> list[Room]:
     if isinstance(rooms, list) and all(isinstance(v, str) for v in rooms):
         return [Room(name=email, email=email) for email in rooms]
     raise ConfigFileError(
-        f"[accounts.{name}] rooms must be a table of \"Room name\" = \"address\" "
-        "or a list of addresses"
+        f'[accounts.{name}] rooms must be a table of "Room name" = "address" or a list of addresses'
     )
 
 
@@ -172,7 +172,9 @@ def account_folder_prefs(doc: TOMLDocument, name: str) -> FolderPrefs:
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             raise ConfigFileError(f"[accounts.{name}] {key} must be a list of folder ids")
         lists[key] = value
-    return FolderPrefs(order=lists["folder_order"], hidden=lists["hidden_folders"], shown=lists["shown_folders"])
+    return FolderPrefs(
+        order=lists["folder_order"], hidden=lists["hidden_folders"], shown=lists["shown_folders"]
+    )
 
 
 def save_folder_prefs(path: Path, name: str, prefs: FolderPrefs, names: dict[str, str]) -> None:
@@ -219,7 +221,9 @@ def read_calendar_view(doc: TOMLDocument, name: str) -> str:
     table = doc.get("accounts", {}).get(name) or {}
     view = str(table.get("calendar_view", "agenda"))
     if view not in CALENDAR_VIEWS:
-        raise ConfigFileError(f"[accounts.{name}] calendar_view must be one of: {', '.join(CALENDAR_VIEWS)}")
+        raise ConfigFileError(
+            f"[accounts.{name}] calendar_view must be one of: {', '.join(CALENDAR_VIEWS)}"
+        )
     return view
 
 
@@ -285,7 +289,9 @@ def read_contacts_settings(doc: TOMLDocument, config_path: Path) -> tuple[Path, 
     table = doc.get("contacts", {})
     unknown = set(table) - {"file", "sync_from"}
     if unknown:
-        raise ConfigFileError(f"Unknown setting(s) in [contacts]: {', '.join(sorted(unknown))}. Allowed: file, sync_from")
+        raise ConfigFileError(
+            f"Unknown setting(s) in [contacts]: {', '.join(sorted(unknown))}. Allowed: file, sync_from"
+        )
     file = table.get("file")
     if file is not None and not isinstance(file, str):
         raise ConfigFileError("[contacts] file must be a path")

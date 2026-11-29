@@ -9,6 +9,7 @@ reads the draft back, reports, and deletes the draft again. Then does the
 same with the draft's body replaced afterwards (how ewstui saves a reply
 answered inline) and checks nothing of the original is left.
 """
+
 from __future__ import annotations
 
 import sys
@@ -43,16 +44,23 @@ def main(argv: list[str]) -> int:
     print(f"  original text starts: {snippet!r}")
     print(f"  original body is {'HTML' if isinstance(original.body, HTMLBody) else 'plain text'}")
 
-    draft = original.create_reply(subject=f"Re: {original.subject}", body=HTMLBody(f"<!-- {MARKER}-comment --><p><b>{MARKER}</b></p>"))
+    draft = original.create_reply(
+        subject=f"Re: {original.subject}",
+        body=HTMLBody(f"<!-- {MARKER}-comment --><p><b>{MARKER}</b></p>"),
+    )
     saved = draft.save(account.drafts)
     saved_id = getattr(saved, "id", None) or next(
-        d.id for d in account.drafts.all().order_by("-datetime_created")[:5] if MARKER in str(d.body or "")
+        d.id
+        for d in account.drafts.all().order_by("-datetime_created")[:5]
+        if MARKER in str(d.body or "")
     )
     try:
         item = account.drafts.get(id=saved_id)
         body = str(item.body or "")
         text = " ".join((item.text_body or "").split())
-        print(f"draft body is {'HTML' if isinstance(item.body, HTMLBody) else 'plain text'}, {len(body)} chars")
+        print(
+            f"draft body is {'HTML' if isinstance(item.body, HTMLBody) else 'plain text'}, {len(body)} chars"
+        )
         print(f"  marker kept as bold: {'<b>' + MARKER in body}")
         print(f"  HTML comment kept:   {MARKER + '-comment' in body}")
         print(f"  original appended:   {bool(snippet) and snippet in text}")
@@ -65,7 +73,9 @@ def main(argv: list[str]) -> int:
     # How ewstui saves an inline-answered reply: create the reply draft,
     # then replace its whole body. Nothing of the original should remain.
     print("inline reply: replacing the reply draft's body")
-    saved = original.create_reply(subject=f"Re: {original.subject}", body=HTMLBody("<p></p>")).save(account.drafts)
+    saved = original.create_reply(subject=f"Re: {original.subject}", body=HTMLBody("<p></p>")).save(
+        account.drafts
+    )
     try:
         item = account.drafts.get(id=saved.id)
         item.body = HTMLBody(f"<p><b>{MARKER}</b></p>")

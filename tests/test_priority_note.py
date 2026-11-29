@@ -1,5 +1,6 @@
 """p on an email that's already on the priority list edits its note (the
 same todo.txt line), and P there leaves the entry, priority and all, alone."""
+
 from __future__ import annotations
 
 from ewstui.app import EwstuiApp
@@ -12,7 +13,10 @@ from ewstui.screens import AddNoteScreen, build_priority_levels, step_priority
 def test_split_note():
     assert split_note("Hello — call Bo", "Hello") == ("Hello", "call Bo")
     assert split_note("Hello", "Hello") == ("Hello", "")
-    assert split_note("A — B — note", "A — B") == ("A — B", "note")  # the subject has the separator too
+    assert split_note("A — B — note", "A — B") == (
+        "A — B",
+        "note",
+    )  # the subject has the separator too
     assert split_note("Edited elsewhere — note") == ("Edited elsewhere", "note")
     assert split_note("No note here") == ("No note here", "")
 
@@ -45,7 +49,14 @@ def test_adding_again_keeps_priority_and_note(tmp_path):
 def test_due_and_threshold_dates_are_todo_txt_fields(tmp_path):
     path = tmp_path / "todo.txt"
     store = PriorityStore(path)
-    store.add_email("m1", "inbox", "Hello", "a@x.test", priority=None, note="call Bo due:2026-10-01 t:2026-09-28")
+    store.add_email(
+        "m1",
+        "inbox",
+        "Hello",
+        "a@x.test",
+        priority=None,
+        note="call Bo due:2026-10-01 t:2026-09-28",
+    )
     line = path.read_text().strip()
     assert "Hello — call Bo @email" in line and "due:2026-10-01" in line and "t:2026-09-28" in line
     entry = store.find_by_message_id("m1")
@@ -53,14 +64,22 @@ def test_due_and_threshold_dates_are_todo_txt_fields(tmp_path):
     assert note_with_dates("call Bo", entry) == "call Bo due:2026-10-01 t:2026-09-28"
     store.set_note("m1", "call Bo due:2026-10-05", "Hello")  # t: left out: gone; due: changed
     entry = store.find_by_message_id("m1")
-    assert entry.kv["due"] == "2026-10-05" and "t" not in entry.kv and entry.description == "Hello — call Bo"
+    assert (
+        entry.kv["due"] == "2026-10-05"
+        and "t" not in entry.kv
+        and entry.description == "Hello — call Bo"
+    )
 
 
 def test_split_date_fields_keeps_other_words():
-    assert split_date_fields("see due:soon and due:2026-10-01") == ("see due:soon and", {"due": "2026-10-01"})
+    assert split_date_fields("see due:soon and due:2026-10-01") == (
+        "see due:soon and",
+        {"due": "2026-10-01"},
+    )
 
 
 # -- in the app -----------------------------------------------------------------
+
 
 def make_app(tmp_path) -> EwstuiApp:
     cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt")])
@@ -95,7 +114,10 @@ async def test_p_on_a_prioritised_email_edits_its_note(tmp_path):
     store = PriorityStore(tmp_path / "todo.txt")
     entries = store.list_entries(email_only=True)
     assert len(entries) == 1
-    assert entries[0].priority == "A" and entries[0].description == "Q3 budget review — call finance on Monday"
+    assert (
+        entries[0].priority == "A"
+        and entries[0].description == "Q3 budget review — call finance on Monday"
+    )
 
 
 async def test_typing_due_opens_a_calendar_and_enter_puts_the_date_in(tmp_path):
@@ -171,7 +193,10 @@ async def test_typing_dur_opens_the_durations(tmp_path):
 
 
 def test_dur_is_a_todo_txt_field():
-    assert split_date_fields("reply dur:30m due:2026-10-01") == ("reply", {"dur": "30m", "due": "2026-10-01"})
+    assert split_date_fields("reply dur:30m due:2026-10-01") == (
+        "reply",
+        {"dur": "30m", "due": "2026-10-01"},
+    )
     assert split_date_fields("dur:soon") == ("dur:soon", {})
 
 

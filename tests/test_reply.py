@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-
-from conftest import fake_folder
 from unittest.mock import create_autospec
 
 import pytest
+from conftest import fake_folder
 from exchangelib import Message
 from textual.widgets import Input, TextArea
 
@@ -30,15 +29,30 @@ def live():
 def test_reply_passes_subject_body_and_recipients(live):
     client, item = live
     client.reply("inbox", "m1", subject="Re: Hi", body="thanks", to=["a@x.test"])
-    item.reply.assert_called_once_with(subject="Re: Hi", body=build_html_body("thanks"), to_recipients=["a@x.test"],
-                                       cc_recipients=None)
+    item.reply.assert_called_once_with(
+        subject="Re: Hi",
+        body=build_html_body("thanks"),
+        to_recipients=["a@x.test"],
+        cc_recipients=None,
+    )
 
 
 def test_reply_all_goes_to_the_recipients_as_written(live):
     client, item = live
-    client.reply("inbox", "m1", subject="Re: Hi", body="thanks", to=["a@x.test", "b@x.test"], cc=["c@x.test"], reply_all=True)
+    client.reply(
+        "inbox",
+        "m1",
+        subject="Re: Hi",
+        body="thanks",
+        to=["a@x.test", "b@x.test"],
+        cc=["c@x.test"],
+        reply_all=True,
+    )
     item.reply.assert_called_once_with(
-        subject="Re: Hi", body=build_html_body("thanks"), to_recipients=["a@x.test", "b@x.test"], cc_recipients=["c@x.test"],
+        subject="Re: Hi",
+        body=build_html_body("thanks"),
+        to_recipients=["a@x.test", "b@x.test"],
+        cc_recipients=["c@x.test"],
     )
     item.reply_all.assert_not_called()
 
@@ -52,10 +66,16 @@ def test_with_no_recipients_exchange_picks_them(live):
 def test_reply_recipients():
     from ewstui.app import reply_recipients
 
-    detail = SimpleNamespace(sender="boss@corp.example", to=["you@corp.example", "a@corp.example", "Room 4B"],
-                             cc=["b@corp.example", "boss@corp.example", "You@Corp.example"])
+    detail = SimpleNamespace(
+        sender="boss@corp.example",
+        to=["you@corp.example", "a@corp.example", "Room 4B"],
+        cc=["b@corp.example", "boss@corp.example", "You@Corp.example"],
+    )
     assert reply_recipients(detail, False, "you@corp.example") == (["boss@corp.example"], [])
-    assert reply_recipients(detail, True, "you@corp.example") == (["boss@corp.example", "a@corp.example"], ["b@corp.example"])
+    assert reply_recipients(detail, True, "you@corp.example") == (
+        ["boss@corp.example", "a@corp.example"],
+        ["b@corp.example"],
+    )
 
 
 def test_send_mail_uses_exchangelib_message(monkeypatch):
@@ -83,7 +103,11 @@ def test_send_mail_uses_exchangelib_message(monkeypatch):
 
 
 def test_split_addresses():
-    assert _split_addresses(" a@x.test, b@y.test; c@z.test ,") == ["a@x.test", "b@y.test", "c@z.test"]
+    assert _split_addresses(" a@x.test, b@y.test; c@z.test ,") == [
+        "a@x.test",
+        "b@y.test",
+        "c@z.test",
+    ]
 
 
 # -- app flow ----------------------------------------------------------------
@@ -146,7 +170,11 @@ async def test_answering_inline_sends_the_body_as_written(app, mail):
     async with app.run_test() as pilot:
         await open_reply(pilot, app, "")
         area = app.screen.query_one("#compose-body", TextArea)
-        quote_line = next(i for i, line in enumerate(area.text.splitlines()) if line.startswith("> ") and line != "> ")
+        quote_line = next(
+            i
+            for i, line in enumerate(area.text.splitlines())
+            if line.startswith("> ") and line != "> "
+        )
         area.insert("\nYes, agreed.\n", (quote_line + 1, 0))
         written = area.text
         await pilot.press("ctrl+s")
@@ -180,9 +208,12 @@ def test_live_inline_reply_replaces_the_whole_body_then_sends(live):
     client, item = live
     draft = create_autospec(Message, instance=True)
     client.account.drafts = SimpleNamespace(get=lambda id: draft)
-    client.reply("inbox", "m1", subject="Re: Hi", body="> q\nanswer", to=["a@x.test"], full_body=True)
-    item.create_reply.assert_called_once_with(subject="Re: Hi", body=build_html_body(""), to_recipients=["a@x.test"],
-                                              cc_recipients=None)
+    client.reply(
+        "inbox", "m1", subject="Re: Hi", body="> q\nanswer", to=["a@x.test"], full_body=True
+    )
+    item.create_reply.assert_called_once_with(
+        subject="Re: Hi", body=build_html_body(""), to_recipients=["a@x.test"], cc_recipients=None
+    )
     item.create_reply.return_value.save.assert_called_once_with(client.account.drafts)
     assert draft.body == build_html_body("> q\nanswer")
     draft.save.assert_called_once_with(update_fields=["body"])
@@ -209,7 +240,12 @@ def test_live_drafts_are_saved_to_the_drafts_folder(monkeypatch):
     monkeypatch.setattr(ews_client, "Message", message_cls)
     MailClient(account).save_draft(to=["a@x.test"], subject="Hi", body="Hello")
     message_cls.assert_called_once_with(
-        account=account, folder=account.drafts, subject="Hi", body=build_html_body("Hello"), to_recipients=["a@x.test"], cc_recipients=None,
+        account=account,
+        folder=account.drafts,
+        subject="Hi",
+        body=build_html_body("Hello"),
+        to_recipients=["a@x.test"],
+        cc_recipients=None,
     )
     message_cls.return_value.save.assert_called_once_with()  # saved, not sent
 
@@ -218,9 +254,16 @@ def test_live_reply_drafts_stay_replies(live):
     client, item = live
     client.account.drafts = "drafts-folder"
     client.save_reply_draft("inbox", "m1", subject="Re: Hi", body="later", to=["a@x.test"])
-    item.create_reply.assert_called_once_with(subject="Re: Hi", body=build_html_body("later"), to_recipients=["a@x.test"], cc_recipients=None)
+    item.create_reply.assert_called_once_with(
+        subject="Re: Hi",
+        body=build_html_body("later"),
+        to_recipients=["a@x.test"],
+        cc_recipients=None,
+    )
     item.create_reply.return_value.save.assert_called_once_with("drafts-folder")
-    client.save_reply_draft("inbox", "m1", subject="Re: Hi", body="all", reply_all=True)  # no recipients: Exchange's
+    client.save_reply_draft(
+        "inbox", "m1", subject="Re: Hi", body="all", reply_all=True
+    )  # no recipients: Exchange's
     item.create_reply_all.return_value.save.assert_called_once_with("drafts-folder")
 
 
@@ -236,8 +279,14 @@ async def test_reply_all_prefills_everyone_and_sends_to_them(app, mail):
         screen = app.screen
         assert isinstance(screen, ComposeScreen)
         # one per line, with names; you left out
-        assert screen.query_one("#compose-to", RecipientsArea).text == "Casey Colleague <colleague@corp.example>"
-        assert screen.query_one("#compose-cc", RecipientsArea).text == "Project Team <team@corp.example>"
+        assert (
+            screen.query_one("#compose-to", RecipientsArea).text
+            == "Casey Colleague <colleague@corp.example>"
+        )
+        assert (
+            screen.query_one("#compose-cc", RecipientsArea).text
+            == "Project Team <team@corp.example>"
+        )
         assert "to everyone (2)" in str(screen.query_one("#compose-context").render())
         screen.query_one("#compose-cc", RecipientsArea).text = ""  # drop the team from this one
         await pilot.press("ctrl+s")
@@ -257,7 +306,9 @@ async def test_ctrl_q_saves_a_reply_to_drafts_and_escape_never_closes(app, mail)
         assert not isinstance(app.screen, ComposeScreen)
     assert mail.sent == []
     draft = mail.get_message("drafts", drafts(mail)[0].id)
-    assert draft.subject == "Re: Q3 budget review" and draft.body_text.startswith("Half-written thought")
+    assert draft.subject == "Re: Q3 budget review" and draft.body_text.startswith(
+        "Half-written thought"
+    )
     assert draft.to == ["finance@corp.example"]
 
 
@@ -308,7 +359,11 @@ async def test_ctrl_q_with_a_popup_over_compose_closes_nothing(app, mail):
         await pilot.pause()
         await pilot.press("ctrl+q")
         await pilot.pause()
-        assert app.is_running and isinstance(app.screen, PickPersonScreen) and compose in app.screen_stack
+        assert (
+            app.is_running
+            and isinstance(app.screen, PickPersonScreen)
+            and compose in app.screen_stack
+        )
 
 
 async def test_a_failed_draft_save_keeps_the_text(app, mail, monkeypatch):

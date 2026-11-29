@@ -1,4 +1,5 @@
 """Mail view layout (columns vs stacked) and the message list's date column."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -16,7 +17,9 @@ from ewstui.widgets.preview import PreviewPane
 
 
 def make_app(tmp_path, *extra) -> EwstuiApp:
-    cfg = config_from_args(["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "p.todo.txt"), *extra])
+    cfg = config_from_args(
+        ["--demo", "--no-date-groups", "--priority-file", str(tmp_path / "p.todo.txt"), *extra]
+    )
     return EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
 
 
@@ -66,7 +69,10 @@ def test_layout_from_config_file_and_saved_with_account(tmp_path, monkeypatch):
     path = tmp_path / "config.toml"
     path.write_text('[accounts.work]\nemail = "me@corp.example"\nlayout = "stacked"\n')
     assert config_from_args(["--config", str(path), "--account", "work"]).layout == "stacked"
-    assert config_from_args(["--config", str(path), "--account", "work", "--layout", "columns"]).layout == "columns"
+    assert (
+        config_from_args(["--config", str(path), "--account", "work", "--layout", "columns"]).layout
+        == "columns"
+    )
 
     monkeypatch.setattr(entry.EwstuiApp, "run", lambda self: None)
     entry.main(["--config", str(path), "--account", "work", "--demo", "--layout", "columns"])

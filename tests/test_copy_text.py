@@ -1,18 +1,20 @@
 """Copying text from the reading pane: select with the mouse, then y (or
 Ctrl+C); Y copies the whole body. The system clipboard (pbcopy) is stubbed
 by conftest's `system_clipboard` fixture."""
+
 from __future__ import annotations
 
 import subprocess
+
+from textual.geometry import Offset
+from textual.selection import Selection
+from textual.widgets import Static
 
 from ewstui import clipboard
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
 from ewstui.widgets.preview import PreviewPane
-from textual.geometry import Offset
-from textual.selection import Selection
-from textual.widgets import Static
 
 # The real pbcopy wrapper (conftest swaps the module's for a stub in each test).
 copy_to_system_clipboard = clipboard.copy_to_system_clipboard
@@ -141,7 +143,7 @@ def test_pbcopy_gets_the_text_as_utf8(monkeypatch):
     monkeypatch.setattr(clipboard.subprocess, "run", fake_run)
     monkeypatch.setenv("LANG", "C")
     assert copy_to_system_clipboard("Blåbærgrød") is True
-    (args, kwargs), = calls
+    ((args, kwargs),) = calls
     assert args == ["/usr/bin/pbcopy"]
     assert kwargs["input"] == "Blåbærgrød".encode()
     assert kwargs["env"]["LANG"] == "en_US.UTF-8"

@@ -13,6 +13,7 @@ colours are lightened or darkened until they stand out from the
 background. Only the standard library's HTML parser is used, so broken
 HTML degrades instead of failing.
 """
+
 from __future__ import annotations
 
 import re
@@ -27,30 +28,87 @@ from textual.style import Style
 # Elements whose content is never shown.
 SKIPPED_TAGS = {"head", "style", "script", "title", "template", "noscript", "xml"}
 # Elements that never have content or an end tag.
-VOID_TAGS = {"br", "img", "hr", "meta", "link", "input", "col", "area", "base", "wbr", "source", "param", "embed"}
+VOID_TAGS = {
+    "br",
+    "img",
+    "hr",
+    "meta",
+    "link",
+    "input",
+    "col",
+    "area",
+    "base",
+    "wbr",
+    "source",
+    "param",
+    "embed",
+}
 # Blocks: how many line breaks they put before and after themselves
 # (1: own line, 2: a blank line in between).
 BLOCK_BREAKS = {
-    "p": 2, "h1": 2, "h2": 2, "h3": 2, "h4": 2, "h5": 2, "h6": 2,
-    "blockquote": 2, "pre": 2, "table": 1, "ul": 1, "ol": 1, "dl": 1,
-    "div": 1, "li": 1, "tr": 1, "dt": 1, "dd": 1, "section": 1, "article": 1,
-    "header": 1, "footer": 1, "center": 1, "address": 1, "figure": 1, "form": 1,
-    "fieldset": 1, "main": 1, "nav": 1, "aside": 1, "caption": 1, "tbody": 1,
-    "thead": 1, "tfoot": 1, "body": 1, "html": 1,
+    "p": 2,
+    "h1": 2,
+    "h2": 2,
+    "h3": 2,
+    "h4": 2,
+    "h5": 2,
+    "h6": 2,
+    "blockquote": 2,
+    "pre": 2,
+    "table": 1,
+    "ul": 1,
+    "ol": 1,
+    "dl": 1,
+    "div": 1,
+    "li": 1,
+    "tr": 1,
+    "dt": 1,
+    "dd": 1,
+    "section": 1,
+    "article": 1,
+    "header": 1,
+    "footer": 1,
+    "center": 1,
+    "address": 1,
+    "figure": 1,
+    "form": 1,
+    "fieldset": 1,
+    "main": 1,
+    "nav": 1,
+    "aside": 1,
+    "caption": 1,
+    "tbody": 1,
+    "thead": 1,
+    "tfoot": 1,
+    "body": 1,
+    "html": 1,
 }
 # Inline elements that may carry a highlight (background colour). Blocks
 # (table cells, divs) use backgrounds for page layout, which would only
 # paint big coloured slabs in a terminal, so their backgrounds are ignored.
 HIGHLIGHT_TAGS = {"span", "font", "mark", "b", "strong", "i", "em", "u", "a"}
 TAG_STYLES = {
-    "b": Style(bold=True), "strong": Style(bold=True),
-    "i": Style(italic=True), "em": Style(italic=True), "cite": Style(italic=True),
-    "var": Style(italic=True), "dfn": Style(italic=True),
-    "u": Style(underline=True), "ins": Style(underline=True),
-    "s": Style(strike=True), "strike": Style(strike=True), "del": Style(strike=True),
-    "h1": Style(bold=True, underline=True), "h2": Style(bold=True), "h3": Style(bold=True),
-    "h4": Style(bold=True), "h5": Style(bold=True), "h6": Style(bold=True),
-    "th": Style(bold=True), "dt": Style(bold=True), "mark": Style(reverse=True),
+    "b": Style(bold=True),
+    "strong": Style(bold=True),
+    "i": Style(italic=True),
+    "em": Style(italic=True),
+    "cite": Style(italic=True),
+    "var": Style(italic=True),
+    "dfn": Style(italic=True),
+    "u": Style(underline=True),
+    "ins": Style(underline=True),
+    "s": Style(strike=True),
+    "strike": Style(strike=True),
+    "del": Style(strike=True),
+    "h1": Style(bold=True, underline=True),
+    "h2": Style(bold=True),
+    "h3": Style(bold=True),
+    "h4": Style(bold=True),
+    "h5": Style(bold=True),
+    "h6": Style(bold=True),
+    "th": Style(bold=True),
+    "dt": Style(bold=True),
+    "mark": Style(reverse=True),
 }
 BULLETS = ["•", "◦", "▪"]
 LIST_INDENT = "  "
@@ -241,13 +299,19 @@ def pick_text_color_for(background: Color) -> Color:
         Black or white.
     """
     black, white = Color(0, 0, 0), Color(255, 255, 255)
-    return black if compute_contrast(black, background) >= compute_contrast(white, background) else white
+    return (
+        black
+        if compute_contrast(black, background) >= compute_contrast(white, background)
+        else white
+    )
 
 
 class _ContentBuilder(HTMLParser):
     """Walks the HTML, collecting text and styled spans."""
 
-    def __init__(self, background: Color, link_color: Color | None, dim_color: Color | None) -> None:
+    def __init__(
+        self, background: Color, link_color: Color | None, dim_color: Color | None
+    ) -> None:
         """Start an empty document.
 
         Parameters
@@ -423,13 +487,17 @@ class _ContentBuilder(HTMLParser):
             # (blank lines are <p>&nbsp;</p>), as do others with margin:0.
             classes = attributes.get("class", "").lower()
             margin = css.get("margin", css.get("margin-bottom", ""))
-            if classes.startswith("mso") or re.fullmatch(r"0(px|cm|pt|in)?( 0(px|cm|pt|in)?)*", margin):
+            if classes.startswith("mso") or re.fullmatch(
+                r"0(px|cm|pt|in)?( 0(px|cm|pt|in)?)*", margin
+            ):
                 breaks = 1
         if tag in ("ul", "ol", "p") and any(e.list_kind for e in self.stack):
             breaks = 1  # a nested list / paragraph sits right under its item
         return breaks
 
-    def _element_style(self, tag: str, attributes: dict[str, str], css: dict[str, str]) -> Style | None:
+    def _element_style(
+        self, tag: str, attributes: dict[str, str], css: dict[str, str]
+    ) -> Style | None:
         """The style an element adds: from its tag, attributes and CSS."""
         style = TAG_STYLES.get(tag, Style())
         if tag == "a" and attributes.get("href"):
@@ -453,13 +521,17 @@ class _ContentBuilder(HTMLParser):
             style += Style(strike=True)
         if decoration == "none" and tag == "a":
             style += Style(underline=False)
-        foreground = parse_color(css.get("color", "") or (attributes.get("color", "") if tag == "font" else ""))
+        foreground = parse_color(
+            css.get("color", "") or (attributes.get("color", "") if tag == "font" else "")
+        )
         if foreground is not None:
             adjusted = adjust_color_for_background(foreground, self.background)
             if adjusted is not None:
                 style += Style(foreground=adjusted)
         if tag in HIGHLIGHT_TAGS:
-            highlight = parse_color(css.get("background-color", "") or css.get("background", "").split(" ")[0])
+            highlight = parse_color(
+                css.get("background-color", "") or css.get("background", "").split(" ")[0]
+            )
             if highlight is not None and not is_neutral(highlight):
                 style += Style(background=highlight, foreground=pick_text_color_for(highlight))
         return style if style != Style() else None

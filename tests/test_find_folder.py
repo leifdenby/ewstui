@@ -1,4 +1,5 @@
 """/ in the folder pane: find a folder by name (the folder list narrows)."""
+
 from __future__ import annotations
 
 from ewstui.app import EwstuiApp
@@ -41,7 +42,9 @@ async def find(app, pilot, text: str):
     await pilot.press("h", "slash")
     await pilot.pause()
     bar = app.query_one(SearchBar)
-    assert bar.scope == "folders" and bar.parent.id == "folder-pane"  # in the folder pane, above the folders
+    assert (
+        bar.scope == "folders" and bar.parent.id == "folder-pane"
+    )  # in the folder pane, above the folders
     await pilot.press(*text)
     await pilot.pause()
 

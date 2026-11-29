@@ -1,5 +1,6 @@
 """New event: attendees added one at a time with Enter, each shown as free
 or busy for the meeting's time (EWS free/busy, like the room finder)."""
+
 from __future__ import annotations
 
 import threading
@@ -34,24 +35,44 @@ def ews(dt: datetime) -> EWSDateTime:
 
 def test_people_free_busy_asks_for_the_whole_day_and_keeps_what_overlaps():
     protocol = MagicMock()
-    protocol.get_free_busy_info.return_value = iter([
-        FreeBusyView(calendar_events=[
-            CalendarEvent(start=ews(at(9)), end=ews(at(10)), busy_type="Busy"),  # before the meeting
-            CalendarEvent(start=ews(at(10, 30)), end=ews(at(11, 30)), busy_type="Tentative",
-                          details=CalendarEventDetails(subject="Review", is_private=False)),
-        ]),
-        FreeBusyView(calendar_events=[CalendarEvent(start=ews(at(10)), end=ews(at(11)), busy_type="Free")]),
-        ErrorMailRecipientNotFound("unknown mailbox"),
-    ])
-    client = CalendarClient(SimpleNamespace(protocol=protocol, primary_smtp_address="me@corp.example"))
+    protocol.get_free_busy_info.return_value = iter(
+        [
+            FreeBusyView(
+                calendar_events=[
+                    CalendarEvent(
+                        start=ews(at(9)), end=ews(at(10)), busy_type="Busy"
+                    ),  # before the meeting
+                    CalendarEvent(
+                        start=ews(at(10, 30)),
+                        end=ews(at(11, 30)),
+                        busy_type="Tentative",
+                        details=CalendarEventDetails(subject="Review", is_private=False),
+                    ),
+                ]
+            ),
+            FreeBusyView(
+                calendar_events=[
+                    CalendarEvent(start=ews(at(10)), end=ews(at(11)), busy_type="Free")
+                ]
+            ),
+            ErrorMailRecipientNotFound("unknown mailbox"),
+        ]
+    )
+    client = CalendarClient(
+        SimpleNamespace(protocol=protocol, primary_smtp_address="me@corp.example")
+    )
 
-    busy, free, unknown = client.people_free_busy(["a@corp.example", "b@corp.example", "typo@corp.example"],
-                                                  at(10), at(11))
+    busy, free, unknown = client.people_free_busy(
+        ["a@corp.example", "b@corp.example", "typo@corp.example"], at(10), at(11)
+    )
 
     kwargs = protocol.get_free_busy_info.call_args.kwargs
-    assert kwargs["accounts"] == [(e, "Required", False) for e in ("a@corp.example", "b@corp.example",
-                                                                    "typo@corp.example")]
-    assert kwargs["start"] == ews(at(0)) and kwargs["end"] == ews(at(0, day=DAY + timedelta(days=1)))
+    assert kwargs["accounts"] == [
+        (e, "Required", False) for e in ("a@corp.example", "b@corp.example", "typo@corp.example")
+    ]
+    assert kwargs["start"] == ews(at(0)) and kwargs["end"] == ews(
+        at(0, day=DAY + timedelta(days=1))
+    )
     assert not busy.free and busy.busy == [BusySlot(at(10, 30), at(11, 30), "Tentative", "Review")]
     assert busy.busy[0].start.tzinfo is None  # local, naive, like the rest of the UI
     assert free.free and free.busy == []
@@ -60,7 +81,9 @@ def test_people_free_busy_asks_for_the_whole_day_and_keeps_what_overlaps():
 
 def test_people_free_busy_with_nobody_asks_nothing():
     protocol = MagicMock()
-    client = CalendarClient(SimpleNamespace(protocol=protocol, primary_smtp_address="me@corp.example"))
+    client = CalendarClient(
+        SimpleNamespace(protocol=protocol, primary_smtp_address="me@corp.example")
+    )
     assert client.people_free_busy([], at(10), at(11)) == []
     protocol.get_free_busy_info.assert_not_called()
 
@@ -73,7 +96,9 @@ def test_split_addresses():
 
 
 def availability(email, busy=(), error=None) -> RoomAvailability:
-    return RoomAvailability(Room(email, email), free=not busy and not error, busy=list(busy), error=error)
+    return RoomAvailability(
+        Room(email, email), free=not busy and not error, busy=list(busy), error=error
+    )
 
 
 def test_attendee_lines():
@@ -81,15 +106,20 @@ def test_attendee_lines():
     assert attendee_line("a@x", CHECKING).plain == "  … a@x  checking…"
     assert attendee_line("a@x", availability("a@x")).plain == "  ✓ a@x  free"
     assert "couldn't check" in attendee_line("a@x", availability("a@x", error="nope")).plain
-    busy = availability("a@x", [BusySlot(at(10, 30), at(11), "Busy", "Standup"),
-                                BusySlot(at(10), at(10, 15), "OOF")])
+    busy = availability(
+        "a@x",
+        [BusySlot(at(10, 30), at(11), "Busy", "Standup"), BusySlot(at(10), at(10, 15), "OOF")],
+    )
     assert attendee_line("a@x", busy, at(10)).plain == (
-        "  ✗ a@x  out of office 10:00–10:15, busy 10:30–11:00 (Standup)")
+        "  ✗ a@x  out of office 10:00–10:15, busy 10:30–11:00 (Standup)"
+    )
 
 
 def test_busy_on_another_day_names_the_day():
-    busy = availability("a@x", [BusySlot(at(9, day=DAY + timedelta(days=1)), at(10, day=DAY + timedelta(days=1)),
-                                         "Busy")])
+    busy = availability(
+        "a@x",
+        [BusySlot(at(9, day=DAY + timedelta(days=1)), at(10, day=DAY + timedelta(days=1)), "Busy")],
+    )
     assert attendee_line("a@x", busy, at(10)).plain == "  ✗ a@x  busy Sat 09:00–10:00"
 
 
@@ -115,7 +145,9 @@ async def open_form(app, pilot) -> NewEventScreen:
     screen = app.screen
     assert isinstance(screen, NewEventScreen)
     today = date.today()
-    screen.query_one("#event-start").value = f"{today} 14:00"  # the demo boss is in a 1:1 14:00-14:30
+    screen.query_one(
+        "#event-start"
+    ).value = f"{today} 14:00"  # the demo boss is in a 1:1 14:00-14:30
     screen.query_one("#event-end").value = f"{today} 15:00"
     return screen
 
@@ -149,10 +181,16 @@ async def test_enter_adds_each_attendee_and_shows_if_they_are_free(tmp_path):
         assert screen.attendees == ["boss@corp.example", "a@corp.example"]
         assert "b@corp.example" not in shown(screen)
 
-        screen.query_one("#event-attendees").value = "c@corp.example"  # typed, not Enter'd: still invited
+        screen.query_one(
+            "#event-attendees"
+        ).value = "c@corp.example"  # typed, not Enter'd: still invited
         await pilot.press("ctrl+s")
         await settle(app, pilot)
-    assert app.calendar_client.last_created_attendees == ["boss@corp.example", "a@corp.example", "c@corp.example"]
+    assert app.calendar_client.last_created_attendees == [
+        "boss@corp.example",
+        "a@corp.example",
+        "c@corp.example",
+    ]
 
 
 async def test_typing_two_attendees_one_after_the_other(tmp_path):
@@ -205,7 +243,9 @@ async def test_a_second_attendee_while_the_first_is_still_being_checked(tmp_path
         gate.set()
         await settle(app, pilot)
         assert lookups == [["a@corp.example"], ["b@corp.example"]]
-        assert "✓ a@corp.example  free" in shown(screen) and "✓ b@corp.example  free" in shown(screen)
+        assert "✓ a@corp.example  free" in shown(screen) and "✓ b@corp.example  free" in shown(
+            screen
+        )
 
 
 async def test_a_new_time_checks_everyone_again(tmp_path):

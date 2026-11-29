@@ -1,4 +1,5 @@
 """Enter / o in the calendar: the event in a popup, filled in from the server."""
+
 from __future__ import annotations
 
 import threading
@@ -34,20 +35,31 @@ def test_format_duration() -> None:
 
 
 def test_format_event_when() -> None:
-    assert format_event_when(summary(datetime(2026, 11, 27, 15), datetime(2026, 11, 27, 16, 30))) == \
-        "Fri 2026-11-27 · 15:00–16:30 (1 h 30 min)"
+    assert (
+        format_event_when(summary(datetime(2026, 11, 27, 15), datetime(2026, 11, 27, 16, 30)))
+        == "Fri 2026-11-27 · 15:00–16:30 (1 h 30 min)"
+    )
     # All day: Exchange's end is the following midnight
-    assert format_event_when(summary(datetime(2026, 9, 28), datetime(2026, 9, 29), all_day=True)) == \
-        "Mon 2026-09-28 · all day"
-    assert format_event_when(summary(datetime(2026, 9, 28), datetime(2026, 9, 30), all_day=True)) == \
-        "Mon 2026-09-28 – Tue 2026-09-29 · all day (2 days)"
-    assert format_event_when(summary(datetime(2026, 11, 27, 22), datetime(2026, 11, 28, 1))) == \
-        "Fri 2026-11-27 22:00 – Sat 2026-11-28 01:00 (3 h)"
+    assert (
+        format_event_when(summary(datetime(2026, 9, 28), datetime(2026, 9, 29), all_day=True))
+        == "Mon 2026-09-28 · all day"
+    )
+    assert (
+        format_event_when(summary(datetime(2026, 9, 28), datetime(2026, 9, 30), all_day=True))
+        == "Mon 2026-09-28 – Tue 2026-09-29 · all day (2 days)"
+    )
+    assert (
+        format_event_when(summary(datetime(2026, 11, 27, 22), datetime(2026, 11, 28, 1)))
+        == "Fri 2026-11-27 22:00 – Sat 2026-11-28 01:00 (3 h)"
+    )
 
 
 def test_summarize_responses() -> None:
     responses = {"a": "Accept", "b": "Accept", "c": "Decline", "d": "NoResponseReceived"}
-    assert summarize_responses(["a", "b", "c", "d", "e"], responses) == "2 accepted · 1 declined · 2 no answer"
+    assert (
+        summarize_responses(["a", "b", "c", "d", "e"], responses)
+        == "2 accepted · 1 declined · 2 no answer"
+    )
 
 
 def test_render_shows_people_answers_rooms_and_description() -> None:
@@ -58,14 +70,19 @@ def test_render_shows_people_answers_rooms_and_description() -> None:
     assert "Attendees (4)  2 accepted · 1 declined · 1 no answer" in text
     assert "✗ Sam Okafor <dev2@corp.example>" in text
     assert "? Priya Mehta <pm@corp.example>  optional" in text
-    assert "Rooms (1)  1 accepted" in text and "✓ Aquarium (8 seats) <aquarium@corp.example>" in text
+    assert (
+        "Rooms (1)  1 accepted" in text and "✓ Aquarium (8 seats) <aquarium@corp.example>" in text
+    )
     assert "What went well" in text
 
 
 def test_render_before_and_after_loading() -> None:
     ev = summary(datetime(2026, 11, 27, 15), datetime(2026, 11, 27, 16))
     assert "Loading attendees and description…" in render_event_detail(ev, {}, loading=True).plain
-    assert "Couldn't load the rest of the event: timed out" in render_event_detail(ev, {}, error="timed out").plain
+    assert (
+        "Couldn't load the rest of the event: timed out"
+        in render_event_detail(ev, {}, error="timed out").plain
+    )
     detail = EventDetail(**vars(ev))
     text = render_event_detail(detail, {}).plain
     assert "Attendees" not in text and "Description\n(none)" in text
@@ -74,10 +91,19 @@ def test_render_before_and_after_loading() -> None:
 def big_meeting(n: int) -> EventDetail:
     """A meeting with `n` attendees, the first one declined."""
     people = [f"p{i}@corp.example" for i in range(n)]
-    return EventDetail("big", "c", "All hands", datetime(2026, 11, 27, 15), datetime(2026, 11, 27, 16), "Hall A",
-                       "ceo@corp.example", False, attendees=people,
-                       responses={address: "Accept" for address in people} | {people[0]: "Decline"},
-                       is_meeting=True)
+    return EventDetail(
+        "big",
+        "c",
+        "All hands",
+        datetime(2026, 11, 27, 15),
+        datetime(2026, 11, 27, 16),
+        "Hall A",
+        "ceo@corp.example",
+        False,
+        attendees=people,
+        responses={address: "Accept" for address in people} | {people[0]: "Decline"},
+        is_meeting=True,
+    )
 
 
 def test_a_long_attendee_list_is_folded() -> None:
@@ -114,10 +140,14 @@ async def test_a_shows_all_attendees_and_folds_them_again(tmp_path) -> None:
 
 
 def test_render_says_t_joins_a_teams_meeting() -> None:
-    assert "Teams      T joins the meeting" in render_event_detail(DemoCalendarClient().get_event("e2"), {}).plain
+    assert (
+        "Teams      T joins the meeting"
+        in render_event_detail(DemoCalendarClient().get_event("e2"), {}).plain
+    )
 
 
 # -- in the app -----------------------------------------------------------------
+
 
 def make_app(tmp_path, calendar=None) -> EwstuiApp:
     cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt")])
@@ -222,7 +252,9 @@ async def test_T_in_the_popup_joins_the_teams_meeting(tmp_path, monkeypatch) -> 
         await pilot.press("T")
         await settle(app, pilot)
         assert not isinstance(app.screen, EventDetailScreen)
-    assert joined == ["https://teams.microsoft.com/l/meetup-join/19%3ameeting_demo%40thread.v2/0?context=%7b%7d"]
+    assert joined == [
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting_demo%40thread.v2/0?context=%7b%7d"
+    ]
 
 
 async def test_d_in_the_popup_deletes_the_event(tmp_path) -> None:
@@ -239,7 +271,10 @@ async def test_d_in_the_popup_deletes_the_event(tmp_path) -> None:
 
 def test_render_offers_i_only_for_meetings_others_organised() -> None:
     calendar = DemoCalendarClient()
-    assert "You        ✓ accepted  i to change" in render_event_detail(calendar.get_event("e4"), {}).plain
+    assert (
+        "You        ✓ accepted  i to change"
+        in render_event_detail(calendar.get_event("e4"), {}).plain
+    )
     standup = calendar.get_event("e1")  # an appointment: nobody invited
     assert "i to" not in render_event_detail(standup, {}).plain
 
@@ -338,7 +373,9 @@ def test_live_respond_to_event_sends_the_answer() -> None:
     client = CalendarClient(SimpleNamespace(calendar=SimpleNamespace(all=Query)))
     client.respond_to_event("ev1", "accept", note="See you")
     client.respond_to_event("ev1", "decline", send=False)
-    client.respond_to_event("ev1", "tentative", proposed=(datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 11)))
+    client.respond_to_event(
+        "ev1", "tentative", proposed=(datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 11))
+    )
     assert calls[0] == ("accept", {"message_disposition": SEND_AND_SAVE_COPY, "body": "See you"})
     assert calls[1] == ("decline", {"message_disposition": SAVE_ONLY, "body": None})
     assert calls[2][0] == "tentative" and {"proposed_start", "proposed_end"} <= set(calls[2][1])

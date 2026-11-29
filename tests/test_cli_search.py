@@ -1,4 +1,5 @@
 """`ewstui search`: Exchange's text search from the command line."""
+
 from __future__ import annotations
 
 import json
@@ -27,7 +28,9 @@ def test_unknown_folder_lists_the_closest_paths():
 
 def test_hits_from_inbox_and_sent_are_merged_newest_first():
     client = DemoMailClient()
-    hits = cli_search.search_folders(client, "EWS bridge", cli_search.resolve_search_folders(client, []))
+    hits = cli_search.search_folders(
+        client, "EWS bridge", cli_search.resolve_search_folders(client, [])
+    )
     assert [(m.id, m.folder_id) for m in hits] == [("m2", "inbox"), ("s1", "sent")]
     assert hits[0].internet_message_id == "<m2@demo.corp.example>"
 
@@ -53,9 +56,18 @@ def test_command_line_json(tmp_path, capsys):
     assert main(["search", "EWS", "bridge", "--json", *common]) == 0
     hits = json.loads(capsys.readouterr().out)
     assert [(h["folder"], h["message_id"]) for h in hits] == [
-        ("Inbox", "<m2@demo.corp.example>"), ("Sent Items", "<s1@demo.corp.example>"),
+        ("Inbox", "<m2@demo.corp.example>"),
+        ("Sent Items", "<s1@demo.corp.example>"),
     ]
-    assert set(hits[0]) == {"date", "folder", "from", "subject", "message_id", "conversation_id", "has_attachments"}
+    assert set(hits[0]) == {
+        "date",
+        "folder",
+        "from",
+        "subject",
+        "message_id",
+        "conversation_id",
+        "has_attachments",
+    }
 
 
 def test_command_line_no_hits_and_missing_query(tmp_path, capsys):

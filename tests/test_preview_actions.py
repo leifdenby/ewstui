@@ -1,6 +1,7 @@
 """The email actions work while reading it (focus in the reading pane), on
 the email shown: P / p priority, m move, A archive, d delete, r / R reply,
 v attachments."""
+
 from __future__ import annotations
 
 from ewstui.app import EwstuiApp
@@ -63,7 +64,9 @@ async def test_m_moves_the_email_being_read(tmp_path):
         assert isinstance(app.screen, MoveToFolderScreen)
         await pilot.press(*"draft", "enter")
         await settle(app, pilot)
-        assert "m2" not in inbox(app) and "m2" in [m.id for m in app.mail_client.list_messages("drafts")]
+        assert "m2" not in inbox(app) and "m2" in [
+            m.id for m in app.mail_client.list_messages("drafts")
+        ]
         assert isinstance(app.focused, PreviewPane)  # still reading: the next email
 
 

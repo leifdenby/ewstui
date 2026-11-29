@@ -6,6 +6,7 @@ Exchange's plain-text body keeps a link's target, usually as "text
 <https://...>", so the text just before a link is shown alongside it to
 tell "Unsubscribe" from "Join the meeting".
 """
+
 from __future__ import annotations
 
 import re
@@ -126,7 +127,11 @@ class LinkPickerScreen(ModalScreen[str | None]):
             with _LinkList(id="links-list"):
                 for n, link in enumerate(self._links, 1):
                     yield ListItem(Label(self._label(n, link)))
-            yield Label("j/k choose · Enter/o or 1-9 open in browser · Esc cancel", id="links-help", markup=False)
+            yield Label(
+                "j/k choose · Enter/o or 1-9 open in browser · Esc cancel",
+                id="links-help",
+                markup=False,
+            )
 
     def _label(self, n: int, link: Link) -> Text:
         v = self.app.get_css_variables()

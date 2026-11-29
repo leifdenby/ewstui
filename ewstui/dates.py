@@ -5,6 +5,7 @@ October 2026", "on 3/11", "Oct 14–16"), a time range next to them
 
 Day-first (European) for numeric dates: 3/11 is 3 November.
 """
+
 from __future__ import annotations
 
 import re
@@ -12,21 +13,37 @@ from datetime import date, time, timedelta
 
 MONTHS = {
     name: i + 1
-    for i, names in enumerate([
-        ("january", "jan", "januar"), ("february", "feb", "februar"), ("march", "mar", "marts"),
-        ("april", "apr"), ("may", "maj"), ("june", "jun", "juni"), ("july", "jul", "juli"),
-        ("august", "aug"), ("september", "sep", "sept"), ("october", "oct", "okt", "oktober"),
-        ("november", "nov"), ("december", "dec"),
-    ])
+    for i, names in enumerate(
+        [
+            ("january", "jan", "januar"),
+            ("february", "feb", "februar"),
+            ("march", "mar", "marts"),
+            ("april", "apr"),
+            ("may", "maj"),
+            ("june", "jun", "juni"),
+            ("july", "jul", "juli"),
+            ("august", "aug"),
+            ("september", "sep", "sept"),
+            ("october", "oct", "okt", "oktober"),
+            ("november", "nov"),
+            ("december", "dec"),
+        ]
+    )
     for name in names
 }
 WEEKDAYS = {
     name: i
-    for i, names in enumerate([
-        ("monday", "mon", "mandag", "man"), ("tuesday", "tue", "tues", "tirsdag", "tir"),
-        ("wednesday", "wed", "onsdag", "ons"), ("thursday", "thu", "thur", "thurs", "torsdag", "tor"),
-        ("friday", "fri", "fredag", "fre"), ("saturday", "sat", "lørdag", "lør"), ("sunday", "sun", "søndag", "søn"),
-    ])
+    for i, names in enumerate(
+        [
+            ("monday", "mon", "mandag", "man"),
+            ("tuesday", "tue", "tues", "tirsdag", "tir"),
+            ("wednesday", "wed", "onsdag", "ons"),
+            ("thursday", "thu", "thur", "thurs", "torsdag", "tor"),
+            ("friday", "fri", "fredag", "fre"),
+            ("saturday", "sat", "lørdag", "lør"),
+            ("sunday", "sun", "søndag", "søn"),
+        ]
+    )
     for name in names
 }
 _MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
@@ -35,18 +52,30 @@ _PATTERNS = [
     # 2026-10-14
     (re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
     # 14 October 2026, 14. oktober, 14th of October
-    (re.compile(rf"\b(\d{{1,2}}){_ORD}\s+(?:of\s+)?({_MONTH})\.?,?(?:\s+(\d{{4}}))?\b", re.I),
-     lambda m: (m[3] and int(m[3]), MONTHS[m[2].lower()], int(m[1]))),
+    (
+        re.compile(rf"\b(\d{{1,2}}){_ORD}\s+(?:of\s+)?({_MONTH})\.?,?(?:\s+(\d{{4}}))?\b", re.I),
+        lambda m: (m[3] and int(m[3]), MONTHS[m[2].lower()], int(m[1])),
+    ),
     # October 14, 2026 / Oct 14
-    (re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}}){_ORD}(?:,?\s+(\d{{4}}))?\b", re.I),
-     lambda m: (m[3] and int(m[3]), MONTHS[m[1].lower()], int(m[2]))),
+    (
+        re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}}){_ORD}(?:,?\s+(\d{{4}}))?\b", re.I),
+        lambda m: (m[3] and int(m[3]), MONTHS[m[1].lower()], int(m[2])),
+    ),
     # 14.10.2026 (with dots only with a year: "3.11" is more likely a number)
     (re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b"), lambda m: (int(m[3]), int(m[2]), int(m[1]))),
     # 14/10/2026, 14/10/26, 14/10
-    (re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b"),
-     lambda m: (m[3] and (int(m[3]) + 2000 if len(m[3]) == 2 else int(m[3])), int(m[2]), int(m[1]))),
+    (
+        re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b"),
+        lambda m: (
+            m[3] and (int(m[3]) + 2000 if len(m[3]) == 2 else int(m[3])),
+            int(m[2]),
+            int(m[1]),
+        ),
+    ),
 ]
-_TIME_RANGE = re.compile(r"\b(\d{1,2})[:.](\d{2})\s*(?:-|–|—|to|til)\s*(\d{1,2})[:.](\d{2})\b", re.I)
+_TIME_RANGE = re.compile(
+    r"\b(\d{1,2})[:.](\d{2})\s*(?:-|–|—|to|til)\s*(\d{1,2})[:.](\d{2})\b", re.I
+)
 
 
 def _make(year: int | None, month: int, day: int, today: date) -> date | None:
@@ -80,11 +109,21 @@ def find_dates(text: str, today: date) -> list[date]:
 _DASH = r"\s*(?:-|–|—|to|til)\s*"
 _RANGES = [
     # 14–16 October 2026, 14.-16. oktober
-    (re.compile(rf"\b(\d{{1,2}})\.?{_DASH}(\d{{1,2}}){_ORD}\s+(?:of\s+)?({_MONTH})\.?,?(?:\s+(\d{{4}}))?\b", re.I),
-     lambda m: (m[4] and int(m[4]), MONTHS[m[3].lower()], int(m[1]), int(m[2]))),
+    (
+        re.compile(
+            rf"\b(\d{{1,2}})\.?{_DASH}(\d{{1,2}}){_ORD}\s+(?:of\s+)?({_MONTH})\.?,?(?:\s+(\d{{4}}))?\b",
+            re.I,
+        ),
+        lambda m: (m[4] and int(m[4]), MONTHS[m[3].lower()], int(m[1]), int(m[2])),
+    ),
     # October 14–16, 2026 / Oct 14-16
-    (re.compile(rf"\b({_MONTH})\.?\s+(\d{{1,2}}){_ORD}{_DASH}(\d{{1,2}}){_ORD}(?:,?\s+(\d{{4}}))?\b", re.I),
-     lambda m: (m[4] and int(m[4]), MONTHS[m[1].lower()], int(m[2]), int(m[3]))),
+    (
+        re.compile(
+            rf"\b({_MONTH})\.?\s+(\d{{1,2}}){_ORD}{_DASH}(\d{{1,2}}){_ORD}(?:,?\s+(\d{{4}}))?\b",
+            re.I,
+        ),
+        lambda m: (m[4] and int(m[4]), MONTHS[m[1].lower()], int(m[2]), int(m[3])),
+    ),
 ]
 
 

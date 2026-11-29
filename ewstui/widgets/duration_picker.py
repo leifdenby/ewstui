@@ -2,6 +2,7 @@
 priority note): h/l (or j/k) move, 1-7 pick one straight away; the value
 is e.g. "30m", "2h", "1d".
 """
+
 from __future__ import annotations
 
 from textual.binding import Binding
@@ -52,6 +53,10 @@ class DurationPicker(Widget, can_focus=True):
         parts = []
         for i, text in enumerate(DURATIONS):
             key = Content.from_markup(f"[{c.get('tux-dim', 'grey50')}]$k[/]", k=f"{i + 1} ")
-            label = Content.from_markup("[b reverse] $t [/]", t=text) if i == self.index else Content(f" {text} ")
+            label = (
+                Content.from_markup("[b reverse] $t [/]", t=text)
+                if i == self.index
+                else Content(f" {text} ")
+            )
             parts.append(key + label)
         return Content("  ").join(parts)

@@ -53,7 +53,9 @@ def at(day: int, hour: int, minute: int = 0) -> datetime:
     datetime
         The naive local time.
     """
-    return datetime.combine(MONDAY + timedelta(days=day), datetime.min.time()) + timedelta(hours=hour, minutes=minute)
+    return datetime.combine(MONDAY + timedelta(days=day), datetime.min.time()) + timedelta(
+        hours=hour, minutes=minute
+    )
 
 
 def build_event(
@@ -162,8 +164,10 @@ def test_scrolling_to_show_an_event() -> None:
 
 
 def test_hidden_counts() -> None:
-    blocks = [EventBlock(build_event(str(i), at(0, 0), at(0, 1)), first, end) for i, (first, end) in
-              enumerate([(2, 4), (15, 17), (18, 20), (36, 38), (40, 42)])]
+    blocks = [
+        EventBlock(build_event(str(i), at(0, 0), at(0, 1)), first, end)
+        for i, (first, end) in enumerate([(2, 4), (15, 17), (18, 20), (36, 38), (40, 42)])
+    ]
     assert count_hidden_blocks(blocks, 16, 20) == (1, 2)  # 15-17 still shows in part
 
 
@@ -296,7 +300,12 @@ async def test_v_switches_between_agenda_and_week_grid(tmp_path: Path) -> None:
         assert grid.display and not agenda.display and app.focused is grid
         assert app.config.calendar_view == "week"
         text = grid.render().plain
-        assert "Mon 28 Sep" in text and "Fri 02 Oct" in text and "09:00 Standup" in text and "Holiday" in text
+        assert (
+            "Mon 28 Sep" in text
+            and "Fri 02 Oct" in text
+            and "09:00 Standup" in text
+            and "Holiday" in text
+        )
         await pilot.press("1", "3")  # the choice stays when coming back to the tab
         await pilot.pause()
         assert grid.display and not agenda.display
@@ -331,12 +340,17 @@ async def test_h_l_move_between_days_and_j_k_between_events(tmp_path: Path) -> N
             await pilot.pause()
             visited.append((grid.days[grid.cursor_day].weekday(), grid.cursor_event_id))
         assert visited == [
-            (0, "m2"), (0, "m3"), (0, "m3"), (0, "m2"), (0, "m1"),
+            (0, "m2"),
+            (0, "m3"),
+            (0, "m3"),
+            (0, "m2"),
+            (0, "m1"),
             (1, "t1"),  # a day with only an all-day event
             (2, "w1"),
             (1, "t1"),
             (0, "m1"),  # from an all-day event: the first one in the hours shown
-            (0, "m3"), (0, "m1"),
+            (0, "m3"),
+            (0, "m1"),
         ]
 
 
@@ -416,7 +430,9 @@ async def test_draws_at_any_size(tmp_path: Path, size: tuple[int, int]) -> None:
 
 async def test_wide_characters_dont_push_the_grid_down(tmp_path: Path) -> None:
     app, calendar = make_app(tmp_path)
-    calendar._events.append(build_event("c1", at(4, 14), at(4, 15), "转发：Regular meeting for the NiB development"))
+    calendar._events.append(
+        build_event("c1", at(4, 14), at(4, 15), "转发：Regular meeting for the NiB development")
+    )
     calendar._events.append(build_event("c2", at(4, 15), at(4, 16), "Microsoft Teams 会议"))
     async with app.run_test(size=(160, 42)) as pilot:
         grid = await show_week_grid(app, pilot)

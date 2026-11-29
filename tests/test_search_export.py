@@ -1,4 +1,5 @@
 """`ewstui search ... --export DIR`: export what a search finds."""
+
 from __future__ import annotations
 
 import json
@@ -19,7 +20,9 @@ def index(path) -> dict:
 
 def run(client, out, queries, **kwargs):
     kwargs = {"folders": ["all"], "limit": 25} | kwargs
-    return export.export_search(client, out, source=SOURCE, exported_by=BY, queries=queries, **kwargs)
+    return export.export_search(
+        client, out, source=SOURCE, exported_by=BY, queries=queries, **kwargs
+    )
 
 
 def test_several_queries_are_merged_without_duplicates():
@@ -32,7 +35,9 @@ def test_several_queries_are_merged_without_duplicates():
 def test_exclude_subject_drops_hits_any_case():
     client = DemoMailClient()
     folders = cli_search.resolve_search_folders(client, ["all"])
-    hits = cli_search.search_queries(client, ["EWS bridge", "budget"], folders, exclude_subject=["BUDGET"])
+    hits = cli_search.search_queries(
+        client, ["EWS bridge", "budget"], folders, exclude_subject=["BUDGET"]
+    )
     assert [m.id for m in hits] == ["m2", "s1"]
 
 
@@ -41,10 +46,19 @@ def test_hits_are_exported_and_the_search_is_recorded(tmp_path):
     assert (n_hits, stats.folder_total, stats.new) == (2, 2, 2)
     idx = index(tmp_path)
     assert idx["source"] == {
-        "mailbox": "you@corp.example", "kind": "search", "queries": ["budget", "lunch"], "folders": ["all"],
-        "limit": 25, "thread": False, "exclude_subject": ["zzz"], "attachments": True,
+        "mailbox": "you@corp.example",
+        "kind": "search",
+        "queries": ["budget", "lunch"],
+        "folders": ["all"],
+        "limit": 25,
+        "thread": False,
+        "exclude_subject": ["zzz"],
+        "attachments": True,
     }
-    assert {r["ews_item_id"]: r["source_folder"] for r in idx["emails"]} == {"m1": "Inbox", "m4": "Inbox"}
+    assert {r["ews_item_id"]: r["source_folder"] for r in idx["emails"]} == {
+        "m1": "Inbox",
+        "m4": "Inbox",
+    }
 
 
 def test_thread_looks_up_each_conversation_once(tmp_path, monkeypatch):
@@ -52,7 +66,9 @@ def test_thread_looks_up_each_conversation_once(tmp_path, monkeypatch):
     looked_up = []
     find = client.find_conversation
     monkeypatch.setattr(client, "find_conversation", lambda c: looked_up.append(c) or find(c))
-    _, stats = run(client, tmp_path, ["EWS bridge"], thread=True)  # hits m2 and s1, one conversation
+    _, stats = run(
+        client, tmp_path, ["EWS bridge"], thread=True
+    )  # hits m2 and s1, one conversation
     assert looked_up == ["conv-ews"]
     assert stats.folder_total == 2
 
@@ -72,7 +88,9 @@ def test_rerun_adds_new_hits_and_keeps_old_ones(tmp_path):
 
 def test_search_and_message_exports_dont_mix(tmp_path):
     client = DemoMailClient()
-    export.export_messages(client, ["<m1@demo.corp.example>"], tmp_path, source=SOURCE, exported_by=BY)
+    export.export_messages(
+        client, ["<m1@demo.corp.example>"], tmp_path, source=SOURCE, exported_by=BY
+    )
     with pytest.raises(export.ExportError, match="another --out directory"):
         run(client, tmp_path, ["budget"])
 
@@ -80,12 +98,33 @@ def test_search_and_message_exports_dont_mix(tmp_path):
 def test_command_line_export_and_update(tmp_path, capsys):
     out = tmp_path / "found"
     common = ["--demo", "--config", str(tmp_path / "config.toml")]
-    assert main(["search", "EWS", "bridge", "--query", "budget", "--folder", "all", "--export", str(out),
-                 "--thread", "--no-attachments", *common]) == 0
+    assert (
+        main(
+            [
+                "search",
+                "EWS",
+                "bridge",
+                "--query",
+                "budget",
+                "--folder",
+                "all",
+                "--export",
+                str(out),
+                "--thread",
+                "--no-attachments",
+                *common,
+            ]
+        )
+        == 0
+    )
     printed = capsys.readouterr().out
     assert f"3 hits, 3 emails with their threads -> {out}" in printed and "3 new" in printed
     source = index(out)["source"]
-    assert (source["queries"], source["thread"], source["attachments"]) == (["EWS bridge", "budget"], True, False)
+    assert (source["queries"], source["thread"], source["attachments"]) == (
+        ["EWS bridge", "budget"],
+        True,
+        False,
+    )
     assert not (out / "attachments").exists()
 
     assert main(["export", "--update", str(out), *common]) == 0
@@ -94,7 +133,9 @@ def test_command_line_export_and_update(tmp_path, capsys):
 
 def test_command_line_exclude_subject_applies_to_printed_hits(tmp_path, capsys):
     common = ["--demo", "--config", str(tmp_path / "config.toml")]
-    assert main(["search", "budget", "--query", "lunch", "--exclude-subject", "budget", *common]) == 0
+    assert (
+        main(["search", "budget", "--query", "lunch", "--exclude-subject", "budget", *common]) == 0
+    )
     out = capsys.readouterr().out
     assert "Lunch Friday?" in out and "Q3 budget review" not in out
 

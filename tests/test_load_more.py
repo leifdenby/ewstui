@@ -20,12 +20,16 @@ def mail() -> DemoMailClient:
 
 @pytest.fixture
 def app(tmp_path, mail) -> EwstuiApp:
-    cfg = config_from_args(["--demo", "--page-size", "2", "--priority-file", str(tmp_path / "priorities.todo.txt")])
+    cfg = config_from_args(
+        ["--demo", "--page-size", "2", "--priority-file", str(tmp_path / "priorities.todo.txt")]
+    )
     return EwstuiApp(mail, DemoCalendarClient(), cfg)
 
 
 def listed(app) -> list[str]:
-    return [m.id for m in app.query_one("#messages", MessageTable)._messages if m.folder_id == "inbox"]
+    return [
+        m.id for m in app.query_one("#messages", MessageTable)._messages if m.folder_id == "inbox"
+    ]
 
 
 async def settle(app, pilot) -> None:
@@ -85,6 +89,8 @@ async def test_another_folder_starts_at_one_page_again(app):
         await pilot.press("G")
         await settle(app, pilot)
         for folder_id in ("sent", "inbox"):
-            app.on_folder_list_folder_selected(SimpleNamespace(folder=SimpleNamespace(id=folder_id)))
+            app.on_folder_list_folder_selected(
+                SimpleNamespace(folder=SimpleNamespace(id=folder_id))
+            )
             await pilot.pause()
         assert listed(app) == ["m1", "m2"]

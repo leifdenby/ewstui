@@ -19,8 +19,11 @@ NOW = datetime(2026, 11, 30, 10, 40)  # a Monday
     [
         # after the selected event, whatever the time now
         (None, build_event("x", at(0, 9), at(0, 10)), at(0, 10)),
-        (None, build_event("x", datetime(2026, 12, 2, 14), datetime(2026, 12, 2, 15, 30)),
-         datetime(2026, 12, 2, 15, 30)),
+        (
+            None,
+            build_event("x", datetime(2026, 12, 2, 14), datetime(2026, 12, 2, 15, 30)),
+            datetime(2026, 12, 2, 15, 30),
+        ),
         # an all-day event: its day, from 09:00
         (None, build_event("x", at(1, 0), at(2, 0), all_day=True), at(1, 9)),
         # a day with nothing on: 09:00
@@ -82,8 +85,11 @@ async def test_n_in_the_agenda_on_a_day_with_nothing_on(tmp_path: Path) -> None:
         await pilot.press("3")
         await pilot.pause()
         agenda = app.query_one("#calendar", CalendarView)
-        thursday = next(i for i in range(agenda.row_count)
-                        if agenda.coordinate_to_cell_key((i, 0)).row_key.value == "empty:2026-10-01")
+        thursday = next(
+            i
+            for i in range(agenda.row_count)
+            if agenda.coordinate_to_cell_key((i, 0)).row_key.value == "empty:2026-10-01"
+        )
         agenda.move_cursor(row=thursday)
         await pilot.pause()
         await pilot.press("n")

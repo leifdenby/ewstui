@@ -13,6 +13,7 @@ VISUAL:  the motions extend the selection; d/x delete, y yank, c change, r{char}
 Yanked and deleted text goes to one register for the whole app (p in another
 text box puts it there; Ctrl+V in a field pastes it) and to the system clipboard.
 """
+
 from __future__ import annotations
 
 import re
@@ -125,7 +126,9 @@ class VimTextArea(TextArea):
 
     # -- motions ------------------------------------------------------------------
 
-    def _motion(self, key: str, count: int, origin: tuple[int, int] | None = None) -> tuple[int, int]:
+    def _motion(
+        self, key: str, count: int, origin: tuple[int, int] | None = None
+    ) -> tuple[int, int]:
         row, col = origin if origin is not None else self.cursor_location
         lines = self._lines()
         if key in ("h", "left"):
@@ -154,7 +157,9 @@ class VimTextArea(TextArea):
             elif key == "b":
                 offset = next((t.start() for t in reversed(tokens) if t.start() < offset), 0)
             elif key == "e":
-                offset = next((t.end() - 1 for t in tokens if t.end() - 1 > offset), max(0, len(text) - 1))
+                offset = next(
+                    (t.end() - 1 for t in tokens if t.end() - 1 > offset), max(0, len(text) - 1)
+                )
         return self._location(offset)
 
     # -- keys -----------------------------------------------------------------------
@@ -239,7 +244,9 @@ class VimTextArea(TextArea):
         if key in _MOTIONS:
             self.move_cursor(self._motion(key, count))
         elif key in ("d", "c", "y"):
-            self._pending = f"{count if count > 1 else ''}{key}"  # the motion (or dd/cc/yy) comes next
+            self._pending = (
+                f"{count if count > 1 else ''}{key}"  # the motion (or dd/cc/yy) comes next
+            )
         elif key == "x":
             end = min(len(self._lines()[row]), col + count)
             self._cut((row, col), (row, end), linewise=False)
@@ -355,10 +362,12 @@ class VimTextArea(TextArea):
 
     def _yank_or_cut_lines(self, first: int, last: int, cut: bool) -> None:
         lines = self._lines()
-        text = "\n".join(lines[first:last + 1]) + "\n"
+        text = "\n".join(lines[first : last + 1]) + "\n"
         self._yank(text, linewise=True)
         if not cut:
-            self.move_cursor((first, self.cursor_location[1] if first == self.cursor_location[0] else 0))
+            self.move_cursor(
+                (first, self.cursor_location[1] if first == self.cursor_location[0] else 0)
+            )
             return
         if last + 1 < len(lines):
             self.delete((first, 0), (last + 1, 0))
@@ -374,7 +383,7 @@ class VimTextArea(TextArea):
     def _change_lines(self, row: int, count: int) -> None:
         lines = self._lines()
         last = min(len(lines) - 1, row + count - 1)
-        self._yank("\n".join(lines[row:last + 1]) + "\n", linewise=True)
+        self._yank("\n".join(lines[row : last + 1]) + "\n", linewise=True)
         indent = lines[row][: len(lines[row]) - len(lines[row].lstrip())]
         self.replace(indent, (row, 0), (last, len(lines[last])))
         self.move_cursor((row, len(indent)))
@@ -415,7 +424,9 @@ class VimTextArea(TextArea):
             return
         left, right = lines[row].rstrip(), lines[row + 1].lstrip()
         joined_at = len(left)
-        self.replace(left + (" " if left and right else "") + right, (row, 0), (row + 1, len(lines[row + 1])))
+        self.replace(
+            left + (" " if left and right else "") + right, (row, 0), (row + 1, len(lines[row + 1]))
+        )
         self.move_cursor((row, joined_at))
 
     # -- visual ---------------------------------------------------------------------
@@ -428,10 +439,15 @@ class VimTextArea(TextArea):
         if self.mode == VLINE:
             first, last = sorted([self._anchor[0], cursor[0]])
             start, end = (first, 0), (last, len(self._lines()[last]))
-            self.selection = Selection(start, end) if cursor[0] >= self._anchor[0] else Selection(end, start)
+            self.selection = (
+                Selection(start, end) if cursor[0] >= self._anchor[0] else Selection(end, start)
+            )
             return
         start, end = sorted([self._anchor, cursor])
-        end = (end[0], min(len(self._lines()[end[0]]), end[1] + 1))  # the character under the cursor is in
+        end = (
+            end[0],
+            min(len(self._lines()[end[0]]), end[1] + 1),
+        )  # the character under the cursor is in
         self.selection = Selection(start, end) if cursor >= self._anchor else Selection(end, start)
 
     def _replace_selection(self, char: str) -> None:
@@ -442,7 +458,9 @@ class VimTextArea(TextArea):
             start, end = self._visual_range()
         text = self.get_text_range(start, end)
         self._set_mode(NORMAL)
-        self.replace("".join(ch if ch == "\n" else char for ch in text), start, end)  # (line breaks stay)
+        self.replace(
+            "".join(ch if ch == "\n" else char for ch in text), start, end
+        )  # (line breaks stay)
         self.move_cursor(start)
 
     def _visual_range(self):

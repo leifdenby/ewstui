@@ -6,33 +6,37 @@ import re
 import threading
 import time as time_module
 from collections import Counter
-from pathlib import Path
-from types import SimpleNamespace
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from types import SimpleNamespace
 
-from textual import on, work
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical
 from textual.css.query import NoMatches
-from textual.worker import get_current_worker
-from textual.widgets.data_table import RowDoesNotExist
-from textual import events
 from textual.widgets import Input, Tab, Tabs
+from textual.widgets.data_table import RowDoesNotExist
+from textual.worker import get_current_worker
 
 from . import clipboard, config_file, connection, teams
 from .compose_markdown import convert_html_to_markdown
 from .config import Config
-from .ews_client import CalendarClient, EventDetail, MailClient, MovedMessage
 from .event_detail import EventDetailScreen, build_meeting_info
+from .event_panel import EventFromEmailPanel
+from .ews_client import CalendarClient, EventDetail, MailClient, MovedMessage
+from .folder_picker import MoveToFolderScreen
+from .invites import when_text
+from .keymap import INVITE_HINTS, STATUS_HINTS
+from .links import LinkPickerScreen, extract_links, open_link
+from .message_cache import MessageCache
 from .opener import OpenError, open_with_default_app
+from .path_picker import PathPickerScreen
+from .path_picker import display as display_path
 from .priority_store import PriorityStore, note_with_dates, split_note
 from .recipients import format_person, format_recipients, parse_recipients, reply_recipients  # noqa: F401 - re-exported
-from .event_panel import EventFromEmailPanel
-from .invites import when_text
-from .widgets.date_picker import DatePicker
-from .widgets.search_bar import SearchBar
+from .room_grid import FindRoomScreen
 from .screens import (
     AddNoteScreen,
     AskAgentScreen,
@@ -45,20 +49,15 @@ from .screens import (
     NoteResult,
     choose_new_event_start,
 )
-from .folder_picker import MoveToFolderScreen
-from .path_picker import PathPickerScreen
-from .path_picker import display as display_path
-from .links import LinkPickerScreen, extract_links, open_link
-from .message_cache import MessageCache
-from .room_grid import FindRoomScreen
 from .theme import MUTED_SLATE, THEMES
-from .keymap import INVITE_HINTS, STATUS_HINTS
 from .widgets.calendar_view import CalendarView, working_week_start
 from .widgets.chrome import StatusBar, TopBar
+from .widgets.date_picker import DatePicker
 from .widgets.folder_list import FolderList
 from .widgets.message_table import MessageTable
 from .widgets.preview import PreviewPane
 from .widgets.priority_view import PriorityView
+from .widgets.search_bar import SearchBar
 from .widgets.week_grid import WeekGrid
 
 log = logging.getLogger(__name__)
@@ -128,7 +127,9 @@ def format_original_below(detail: object) -> str:
         header.append(f"Sent: {_local(detail.received).strftime('%a %d %b %Y %H:%M')}")
     for label, addresses in (("To", detail.to), ("Cc", detail.cc)):
         if addresses:
-            header.append(f"{label}: " + "; ".join(format_person(names.get(a, ""), a) for a in addresses))
+            header.append(
+                f"{label}: " + "; ".join(format_person(names.get(a, ""), a) for a in addresses)
+            )
     header.append(f"Subject: {detail.subject}")
     return "\n".join(header) + "\n\n" + (detail.body_text or "")
 
@@ -191,6 +192,7 @@ class UndoEntry:
     """A reversible mail action: `moved` is where the message is now,
     `original_folder_id` is where `u` puts it back.
     """
+
     verb: str  # past tense, for notifications: "deleted", "archived"
     subject: str
     original_folder_id: str
@@ -306,7 +308,9 @@ class EwstuiApp(App):
         self.current_folder_id: str | None = None
         self.current_message_id: str | None = None
         # The calendar pane shows a working week, Monday-Friday; [ and ] move a week.
-        self.calendar_range_start = datetime.combine(working_week_start(date.today()), datetime.min.time())
+        self.calendar_range_start = datetime.combine(
+            working_week_start(date.today()), datetime.min.time()
+        )
         self.calendar_range_days = 5
         self.priority_store = PriorityStore(config.priority_file)
         # Session-only; most recent last. Not persisted across restarts. A
@@ -330,7 +334,9 @@ class EwstuiApp(App):
         # (folder id, how many messages to list) when a jump needed more than
         # a page of that folder; kept (refreshes too) until another folder is picked.
         self._deeper_listing: tuple[str, int] | None = None
-        self._message_cache = MessageCache()  # fully loaded messages, this session (see message_cache.py)
+        self._message_cache = (
+            MessageCache()
+        )  # fully loaded messages, this session (see message_cache.py)
         # Your calendar on the days invites are for (the card's clashes and
         # day strip), by day; dropped on Ctrl+l and after answering an invite.
         self._invite_days: dict[date, list] = {}
@@ -377,7 +383,9 @@ class EwstuiApp(App):
             with Vertical(id="folder-pane"):  # (the all-folder search bar goes on top)
                 yield FolderList(id="folders")
             with Container(id="reading", classes=self.config.layout):
-                yield MessageTable(id="messages", threaded=self.config.threads, date_groups=self.config.date_groups)
+                yield MessageTable(
+                    id="messages", threaded=self.config.threads, date_groups=self.config.date_groups
+                )
                 yield PreviewPane(id="preview")
         yield CalendarView(id="calendar", classes="hidden")
         yield WeekGrid(id="calendar-week", classes="hidden")
@@ -445,7 +453,11 @@ class EwstuiApp(App):
             self.notify(f"Failed to load messages: {e}", severity="error", timeout=10)
             return
         messages = self._without_pending(messages)
-        self.query_one("#messages", MessageTable).set_messages(messages, home_folder_id=folder_id, priorities=self.priority_store.priorities_by_message())
+        self.query_one("#messages", MessageTable).set_messages(
+            messages,
+            home_folder_id=folder_id,
+            priorities=self.priority_store.priorities_by_message(),
+        )
         self._message_snapshot = [(m.id, m.is_read) for m in messages]
         self._update_status()
         self.query_one("#preview", PreviewPane).clear()
@@ -487,7 +499,10 @@ class EwstuiApp(App):
     def _folder_of(self, message_id: str) -> str | None:
         """Where a listed message lives: usually the current folder, but a
         thread's replies from Sent Items live there."""
-        return self.query_one("#messages", MessageTable).folder_of(message_id) or self.current_folder_id
+        return (
+            self.query_one("#messages", MessageTable).folder_of(message_id)
+            or self.current_folder_id
+        )
 
     def on_message_table_threads_toggled(self, event: MessageTable.ThreadsToggled) -> None:
         table = self.query_one("#messages", MessageTable)
@@ -500,12 +515,23 @@ class EwstuiApp(App):
         except Exception as e:  # noqa: BLE001
             self.notify(f"Failed to load messages: {e}", severity="error", timeout=10)
             return
-        table.set_messages(messages, keep_cursor_on=event.message_id, home_folder_id=self.current_folder_id, priorities=self.priority_store.priorities_by_message())
+        table.set_messages(
+            messages,
+            keep_cursor_on=event.message_id,
+            home_folder_id=self.current_folder_id,
+            priorities=self.priority_store.priorities_by_message(),
+        )
         self._message_snapshot = [(m.id, m.is_read) for m in messages]
         self._update_status()
-        self.notify("Thread view on (t to switch off)" if event.threaded else "Thread view off (t to switch on)")
+        self.notify(
+            "Thread view on (t to switch off)"
+            if event.threaded
+            else "Thread view off (t to switch on)"
+        )
 
-    def on_message_table_unprioritized_toggled(self, event: MessageTable.UnprioritizedToggled) -> None:
+    def on_message_table_unprioritized_toggled(
+        self, event: MessageTable.UnprioritizedToggled
+    ) -> None:
         """F: say what the list now shows and update the header.
 
         Parameters
@@ -519,7 +545,9 @@ class EwstuiApp(App):
         """
         self._update_status()
         self.notify(
-            "Showing only emails without a priority (F to show all)" if event.only else "Showing all emails (F for only those without a priority)"
+            "Showing only emails without a priority (F to show all)"
+            if event.only
+            else "Showing all emails (F for only those without a priority)"
         )
 
     # -- refresh (Ctrl+l, and every --refresh-interval minutes) ------------
@@ -571,7 +599,9 @@ class EwstuiApp(App):
         gained = [
             (f.name, f.unread_count - self._folder_unread[f.id])
             for f in folders
-            if f.id in self._folder_unread and f.unread_count > self._folder_unread[f.id] and f.id not in hidden
+            if f.id in self._folder_unread
+            and f.unread_count > self._folder_unread[f.id]
+            and f.id not in hidden
         ]
         self._folder_unread = {f.id: f.unread_count for f in folders}
         if gained:
@@ -594,7 +624,12 @@ class EwstuiApp(App):
         table = self.query_one("#messages", MessageTable)
         scroll_y = table.scroll_y  # the list stays where it is on screen
         # Nothing selected yet (e.g. folder was empty): a normal fill is fine.
-        table.set_messages(messages, keep_cursor_on=table._current_message_id(), home_folder_id=folder_id, priorities=self.priority_store.priorities_by_message())
+        table.set_messages(
+            messages,
+            keep_cursor_on=table._current_message_id(),
+            home_folder_id=folder_id,
+            priorities=self.priority_store.priorities_by_message(),
+        )
         table.keep_scroll(scroll_y)
         self._message_snapshot = snapshot
         self._update_status()
@@ -659,7 +694,9 @@ class EwstuiApp(App):
             events = self.calendar_client.list_events(start, start + timedelta(days=1))
         except Exception as e:  # noqa: BLE001 - the invite still shows, just without clashes
             log.warning("looking up the calendar for an invite failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Couldn't check your calendar: {e}", severity="warning", timeout=8)
+            self.call_from_thread(
+                self.notify, f"Couldn't check your calendar: {e}", severity="warning", timeout=8
+            )
             return
         self.call_from_thread(self._invite_day_loaded, message_id, day, events)
 
@@ -706,7 +743,9 @@ class EwstuiApp(App):
             self._search_timer.stop()
         if len(query) >= 2:  # then Exchange's search, once you pause typing
             folder_id = self.current_folder_id
-            self._search_timer = self.set_timer(SEARCH_DELAY, lambda: self._server_search(query, folder_id))
+            self._search_timer = self.set_timer(
+                SEARCH_DELAY, lambda: self._server_search(query, folder_id)
+            )
         self._update_status()
 
     @work(thread=True, exclusive=True, group="search")
@@ -715,7 +754,9 @@ class EwstuiApp(App):
             results = self.mail_client.search(query, folder_id)
         except Exception as e:  # noqa: BLE001 - the local matches still show
             log.warning("search failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Exchange's search failed: {e}", severity="warning", timeout=8)
+            self.call_from_thread(
+                self.notify, f"Exchange's search failed: {e}", severity="warning", timeout=8
+            )
             return
         self.call_from_thread(self._search_results, query, results)
 
@@ -839,7 +880,11 @@ class EwstuiApp(App):
             panel.set_day_events(day, events)
 
     def on_event_from_email_panel_submitted(self, event: EventFromEmailPanel.Submitted) -> None:
-        panel = event.control if isinstance(event.control, EventFromEmailPanel) else self.screen.query_one(EventFromEmailPanel)
+        panel = (
+            event.control
+            if isinstance(event.control, EventFromEmailPanel)
+            else self.screen.query_one(EventFromEmailPanel)
+        )
         detail = panel.detail
         received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
         body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
@@ -849,12 +894,18 @@ class EwstuiApp(App):
     def _create_event_from_email(self, values: dict) -> None:
         try:
             self.calendar_client.create_event(
-                subject=values["subject"], start=values["start"], end=values["end"],
-                location=values["location"], body=values["body"], is_all_day=values["is_all_day"],
+                subject=values["subject"],
+                start=values["start"],
+                end=values["end"],
+                location=values["location"],
+                body=values["body"],
+                is_all_day=values["is_all_day"],
             )
         except Exception as e:  # noqa: BLE001 - keep the panel, say why
             log.warning("creating an event from an email failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Creating the event failed: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Creating the event failed: {e}", severity="error", timeout=10
+            )
             return
         self.call_from_thread(self._event_created, values)
 
@@ -869,11 +920,22 @@ class EwstuiApp(App):
         self.notify(f"Added “{values['subject']}” to your calendar: {when}")
         self._close_event_panel()
 
-    def on_event_from_email_panel_teams_requested(self, event: EventFromEmailPanel.TeamsRequested) -> None:
-        panel = event.control if isinstance(event.control, EventFromEmailPanel) else self.screen.query_one(EventFromEmailPanel)
+    def on_event_from_email_panel_teams_requested(
+        self, event: EventFromEmailPanel.TeamsRequested
+    ) -> None:
+        panel = (
+            event.control
+            if isinstance(event.control, EventFromEmailPanel)
+            else self.screen.query_one(EventFromEmailPanel)
+        )
         v = event.values
-        self._schedule_in_teams(v["subject"], v["start"], v["end"], location=v["location"],
-                                content=panel.detail.body_text or "")
+        self._schedule_in_teams(
+            v["subject"],
+            v["start"],
+            v["end"],
+            location=v["location"],
+            content=panel.detail.body_text or "",
+        )
         self._close_event_panel()
 
     def on_event_from_email_panel_closed(self, event: EventFromEmailPanel.Closed) -> None:
@@ -910,27 +972,52 @@ class EwstuiApp(App):
                 if yes:
                     self._remove_cancelled(folder_id, detail)
 
-            self.push_screen(ConfirmScreen(f"Remove “{detail.subject}” ({when}) from your calendar?"), _on_confirm)
+            self.push_screen(
+                ConfirmScreen(f"Remove “{detail.subject}” ({when}) from your calendar?"),
+                _on_confirm,
+            )
             return
 
         def _on_result(result: dict | None) -> None:
             if result is not None:
-                self.notify("Sending your response…" if result["send"] else "Updating your calendar…", timeout=3)
-                self._respond_to_invite(folder_id, detail, result["response"], result["note"], result["send"],
-                                        result["proposed"])
+                self.notify(
+                    "Sending your response…" if result["send"] else "Updating your calendar…",
+                    timeout=3,
+                )
+                self._respond_to_invite(
+                    folder_id,
+                    detail,
+                    result["response"],
+                    result["note"],
+                    result["send"],
+                    result["proposed"],
+                )
 
-        organizer = detail.names.get(meeting.organizer, meeting.organizer) if getattr(detail, "names", None) else meeting.organizer
+        organizer = (
+            detail.names.get(meeting.organizer, meeting.organizer)
+            if getattr(detail, "names", None)
+            else meeting.organizer
+        )
         self.push_screen(
-            InviteResponseScreen(detail.subject, meeting, self._invite_day(detail), organizer_name=organizer), _on_result
+            InviteResponseScreen(
+                detail.subject, meeting, self._invite_day(detail), organizer_name=organizer
+            ),
+            _on_result,
         )
 
     @work(thread=True, group="invite-respond")
-    def _respond_to_invite(self, folder_id: str, detail, response: str, note: str, send: bool, proposed=None) -> None:
+    def _respond_to_invite(
+        self, folder_id: str, detail, response: str, note: str, send: bool, proposed=None
+    ) -> None:
         try:
-            self.mail_client.respond_to_invite(folder_id, detail.id, response, note=note, send=send, proposed=proposed)
+            self.mail_client.respond_to_invite(
+                folder_id, detail.id, response, note=note, send=send, proposed=proposed
+            )
         except Exception as e:  # noqa: BLE001
             log.warning("answering an invite failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Answering the invite failed: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Answering the invite failed: {e}", severity="error", timeout=10
+            )
             return
         moved, error = self._archive_wherever(folder_id, detail)
         done = INVITE_DONE[response]
@@ -944,7 +1031,9 @@ class EwstuiApp(App):
             removed = self.mail_client.remove_cancelled_meeting(folder_id, detail.id)
         except Exception as e:  # noqa: BLE001
             log.warning("removing a cancelled meeting failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Removing the meeting failed: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Removing the meeting failed: {e}", severity="error", timeout=10
+            )
             return
         moved, error = self._archive_wherever(folder_id, detail)
         done = "Removed from your calendar" if removed else "It was already gone from your calendar"
@@ -957,7 +1046,9 @@ class EwstuiApp(App):
         try:
             where = MovedMessage(folder_id, detail.id)
             if detail.internet_message_id:
-                where = self.mail_client.find_message(detail.internet_message_id, folder_id) or where
+                where = (
+                    self.mail_client.find_message(detail.internet_message_id, folder_id) or where
+                )
             return self.mail_client.archive_message(where.folder_id, where.message_id), None
         except Exception as e:  # noqa: BLE001
             log.warning("archiving an answered invite failed", exc_info=True)
@@ -972,9 +1063,13 @@ class EwstuiApp(App):
         if moved is not None:
             self.undo_stack.append(UndoEntry("archived", detail.subject, folder_id, moved))
             self.priority_store.relocate(detail.id, moved.folder_id, moved.message_id)
-            self.notify(f"{done}. Email archived (u brings it back; the calendar change stays).", timeout=8)
+            self.notify(
+                f"{done}. Email archived (u brings it back; the calendar change stays).", timeout=8
+            )
         else:
-            self.notify(f"{done}, but archiving the email failed: {error}", severity="warning", timeout=10)
+            self.notify(
+                f"{done}, but archiving the email failed: {error}", severity="warning", timeout=10
+            )
         self._refresh_keeping_row()
 
     def _previewed(self, message_id: str):
@@ -1002,7 +1097,9 @@ class EwstuiApp(App):
         if current is None:
             return
         todo = []
-        for message_id in table.list_message_ids_after(current, PREFETCH_COUNT):  # the next few emails
+        for message_id in table.list_message_ids_after(
+            current, PREFETCH_COUNT
+        ):  # the next few emails
             if self._previewed(message_id) is None:
                 todo.append((self._folder_of(message_id), message_id))
         if todo:
@@ -1114,7 +1211,14 @@ class EwstuiApp(App):
 
     @work(thread=True, exclusive=True, group="more")
     def _load_more(self, folder_id: str, loaded: int, to_end: bool) -> None:
-        total = next((f.total_count for f in self.query_one("#folders", FolderList).folders if f.id == folder_id), 0)
+        total = next(
+            (
+                f.total_count
+                for f in self.query_one("#folders", FolderList).folders
+                if f.id == folder_id
+            ),
+            0,
+        )
         limit = loaded + self.config.page_size
         if to_end:  # the folder's count may be stale: keep going until a listing comes back short
             limit = max(limit, total + self.config.page_size)
@@ -1128,7 +1232,9 @@ class EwstuiApp(App):
                 limit *= 2
         except Exception as e:  # noqa: BLE001 - what's listed stays
             self._deeper_listing = before
-            self.call_from_thread(self.notify, f"Loading older emails failed: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Loading older emails failed: {e}", severity="error", timeout=10
+            )
             return
         self.call_from_thread(self._show_more, folder_id, messages, to_end)
 
@@ -1137,8 +1243,12 @@ class EwstuiApp(App):
             return
         table = self.query_one("#messages", MessageTable)
         messages = self._without_pending(messages)
-        table.set_messages(messages, keep_cursor_on=self.current_message_id, home_folder_id=folder_id,
-                           priorities=self.priority_store.priorities_by_message())
+        table.set_messages(
+            messages,
+            keep_cursor_on=self.current_message_id,
+            home_folder_id=folder_id,
+            priorities=self.priority_store.priorities_by_message(),
+        )
         self._message_snapshot = [(m.id, m.is_read) for m in messages]
         if to_end and table.row_count:
             table.move_cursor(row=table.row_count - 1)  # opens it in the reading pane, like G
@@ -1169,8 +1279,12 @@ class EwstuiApp(App):
         detail = self._previewed(message_id) or self.mail_client.get_message(folder_id, message_id)
 
         def _fields(result: dict) -> dict:
-            return {"to": _split_addresses(result["to"]), "cc": _split_addresses(result["cc"]),
-                    "subject": result["subject"], "body": result["body"]}
+            return {
+                "to": _split_addresses(result["to"]),
+                "cc": _split_addresses(result["cc"]),
+                "subject": result["subject"],
+                "body": result["body"],
+            }
 
         def _send(result: dict) -> None:
             self.mail_client.send_draft(folder_id, message_id, **_fields(result))
@@ -1183,31 +1297,51 @@ class EwstuiApp(App):
 
         subject = "" if detail.subject == "(no subject)" else detail.subject
         self._compose_and_send(
-            ComposeScreen(to=format_recipients(detail.to, detail.names), cc=format_recipients(detail.cc, detail.names),
-                          subject=subject,
-                          body=detail.body_text or "", context="Ctrl+S sends it, Ctrl+Q keeps it in Drafts", title="Draft"),
-            _send, sent_message="Draft sent", save_draft=_save, after=_after,
+            ComposeScreen(
+                to=format_recipients(detail.to, detail.names),
+                cc=format_recipients(detail.cc, detail.names),
+                subject=subject,
+                body=detail.body_text or "",
+                context="Ctrl+S sends it, Ctrl+Q keeps it in Drafts",
+                title="Draft",
+            ),
+            _send,
+            sent_message="Draft sent",
+            save_draft=_save,
+            after=_after,
         )
 
-    def on_message_table_focus_folders_requested(self, event: MessageTable.FocusFoldersRequested) -> None:
+    def on_message_table_focus_folders_requested(
+        self, event: MessageTable.FocusFoldersRequested
+    ) -> None:
         self.query_one("#folders", FolderList).focus()
 
-    def on_preview_pane_focus_messages_requested(self, event: PreviewPane.FocusMessagesRequested) -> None:
+    def on_preview_pane_focus_messages_requested(
+        self, event: PreviewPane.FocusMessagesRequested
+    ) -> None:
         self.query_one("#messages", MessageTable).focus()
 
     def on_message_table_reply_requested(self, event: MessageTable.ReplyRequested) -> None:
         if not self.current_folder_id:
             return
         folder_id = self._folder_of(event.message_id)
-        self._with_message(folder_id, event.message_id, "Reply",
-                           lambda detail: self._open_reply(folder_id, event.message_id, event.reply_all, detail))
+        self._with_message(
+            folder_id,
+            event.message_id,
+            "Reply",
+            lambda detail: self._open_reply(folder_id, event.message_id, event.reply_all, detail),
+        )
 
     def on_message_table_forward_requested(self, event: MessageTable.ForwardRequested) -> None:
         if not self.current_folder_id:
             return
         folder_id = self._folder_of(event.message_id)
-        self._with_message(folder_id, event.message_id, "Forward",
-                           lambda detail: self._open_forward(folder_id, event.message_id, detail))
+        self._with_message(
+            folder_id,
+            event.message_id,
+            "Forward",
+            lambda detail: self._open_forward(folder_id, event.message_id, detail),
+        )
 
     def _with_message(self, folder_id: str, message_id: str, what: str, then) -> None:
         """`then(detail)` with the email: at once if the reading pane has
@@ -1224,7 +1358,12 @@ class EwstuiApp(App):
         try:
             detail = self.mail_client.get_message(folder_id, message_id)
         except Exception as e:  # noqa: BLE001
-            self.call_from_thread(self.notify, f"{what} failed: couldn't load the message: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify,
+                f"{what} failed: couldn't load the message: {e}",
+                severity="error",
+                timeout=10,
+            )
             return
         self.call_from_thread(then, detail)
 
@@ -1239,12 +1378,20 @@ class EwstuiApp(App):
         context = f"Forwarding {who}'s email — it goes along below what you write" + (
             ", with its attachments" if detail.has_attachments else ""
         )
-        subject = detail.subject if re.match(r"(?i)\s*(fw|fwd)\s*:", detail.subject) else f"Fwd: {detail.subject}"
+        subject = (
+            detail.subject
+            if re.match(r"(?i)\s*(fw|fwd)\s*:", detail.subject)
+            else f"Fwd: {detail.subject}"
+        )
         quoted = format_original_below(detail)
 
         def _fields(result: dict) -> dict:
-            return {"subject": result["subject"], "body": result["body"],
-                    "to": _split_addresses(result["to"]), "cc": _split_addresses(result["cc"])}
+            return {
+                "subject": result["subject"],
+                "body": result["body"],
+                "to": _split_addresses(result["to"]),
+                "cc": _split_addresses(result["cc"]),
+            }
 
         def _send(result: dict) -> None:
             fields = _fields(result)
@@ -1256,7 +1403,9 @@ class EwstuiApp(App):
             ComposeScreen(subject=subject, context=context, title="Forward", quoted=quoted),
             _send,
             sent_message="Forwarded",
-            save_draft=lambda result: self.mail_client.save_forward_draft(folder_id, message_id, **_fields(result)),
+            save_draft=lambda result: self.mail_client.save_forward_draft(
+                folder_id, message_id, **_fields(result)
+            ),
         )
 
     def _open_reply(self, folder_id: str, message_id: str, reply_all: bool, detail) -> None:
@@ -1272,15 +1421,22 @@ class EwstuiApp(App):
         attribution = f"On {when}, {who} wrote:" if when else f"{who} wrote:"
         quote_suffix = f"{attribution}\n{format_quote_block(detail)}"
         context = f"Replying to {who}" + (f" · sent {when}" if when else "")
-        to, cc = reply_recipients(detail, reply_all, getattr(self.mail_client, "my_address", "") or self.config.email or "")
+        to, cc = reply_recipients(
+            detail,
+            reply_all,
+            getattr(self.mail_client, "my_address", "") or self.config.email or "",
+        )
         if reply_all:
             context += f" · to everyone ({len(to) + len(cc)})"
 
         def _fields(result: dict) -> dict:
             body, untouched = split_untouched_quote(result["body"], quote_suffix)
             return {
-                "subject": result["subject"], "body": body, "full_body": not untouched,
-                "to": _split_addresses(result["to"]), "cc": _split_addresses(result["cc"]),
+                "subject": result["subject"],
+                "body": body,
+                "full_body": not untouched,
+                "to": _split_addresses(result["to"]),
+                "cc": _split_addresses(result["cc"]),
                 "reply_all": event.reply_all,
             }
 
@@ -1291,14 +1447,21 @@ class EwstuiApp(App):
             self.mail_client.save_reply_draft(folder_id, event.message_id, **_fields(result))
 
         self._compose_and_send(
-            ComposeScreen(to=format_recipients(to, detail.names), cc=format_recipients(cc, detail.names),
-                          subject=f"Re: {detail.subject}", body=f"\n\n{quote_suffix}", context=context),
+            ComposeScreen(
+                to=format_recipients(to, detail.names),
+                cc=format_recipients(cc, detail.names),
+                subject=f"Re: {detail.subject}",
+                body=f"\n\n{quote_suffix}",
+                context=context,
+            ),
             _send,
             sent_message="Reply sent",
             save_draft=_save_draft,
         )
 
-    def _compose_and_send(self, screen: ComposeScreen, send, sent_message: str, save_draft, after=None) -> None:
+    def _compose_and_send(
+        self, screen: ComposeScreen, send, sent_message: str, save_draft, after=None
+    ) -> None:
         """Show `screen`; on Ctrl+S call `send(result)`, on Ctrl+Q / :wq (with
         something written) `save_draft(result)`, in the background: the
         compose view closes at once and the status bar says "sending", so
@@ -1315,35 +1478,54 @@ class EwstuiApp(App):
             screen.fetch_events = self.calendar_client.list_events
         if screen.find_people is None:  # To / Cc: Tab / Ctrl+Space lookups and the directory check
             screen.find_people = getattr(self.mail_client, "find_people", None)
-        if screen.find_contacts is None and self.config.contacts_path is not None:  # your address book
+        if (
+            screen.find_contacts is None and self.config.contacts_path is not None
+        ):  # your address book
             from .contacts import build_contact_finder
 
             screen.find_contacts = build_contact_finder(self.config.contacts_path)
 
         def _reopen(result: dict) -> None:
             self._compose_and_send(
-                ComposeScreen(to=result["to"], cc=result.get("cc", ""), subject=result["subject"], body=result["body"],
-                              context=screen.context, unsaved=True, title=screen.title_text, quoted=screen.quoted),
-                send, sent_message, save_draft, after,
+                ComposeScreen(
+                    to=result["to"],
+                    cc=result.get("cc", ""),
+                    subject=result["subject"],
+                    body=result["body"],
+                    context=screen.context,
+                    unsaved=True,
+                    title=screen.title_text,
+                    quoted=screen.quoted,
+                ),
+                send,
+                sent_message,
+                save_draft,
+                after,
             )
 
         def _on_result(result: dict | None) -> None:
             if result is None:
                 return
             if result.get("draft"):
-                self._start_compose_job("saving draft", save_draft, result, "Saved to Drafts", _reopen, after)
+                self._start_compose_job(
+                    "saving draft", save_draft, result, "Saved to Drafts", _reopen, after
+                )
             else:
                 self._start_compose_job("sending", send, result, sent_message, _reopen, after)
 
         self.push_screen(screen, _on_result)
 
-    def _start_compose_job(self, what: str, job, result: dict, done_message: str, reopen, after) -> None:
+    def _start_compose_job(
+        self, what: str, job, result: dict, done_message: str, reopen, after
+    ) -> None:
         self._in_flight[what] += 1
         self._update_activity()
         self._compose_worker(what, job, result, done_message, reopen, after)
 
     @work(thread=True, group="compose")
-    def _compose_worker(self, what: str, job, result: dict, done_message: str, reopen, after) -> None:
+    def _compose_worker(
+        self, what: str, job, result: dict, done_message: str, reopen, after
+    ) -> None:
         try:
             job(result)
         except Exception as e:  # noqa: BLE001 - surface any EWS error, keep the text
@@ -1367,7 +1549,9 @@ class EwstuiApp(App):
         self._in_flight[what] -= 1
         self._update_activity()
         if what == "saving draft":
-            self.notify(f"Saving to Drafts failed: {error} — still here", severity="error", timeout=10)
+            self.notify(
+                f"Saving to Drafts failed: {error} — still here", severity="error", timeout=10
+            )
         else:
             self.notify(f"Send failed: {error} — draft kept", severity="error", timeout=10)
         reopen(result)
@@ -1385,12 +1569,18 @@ class EwstuiApp(App):
         self._start_single("delete", event.message_id)
 
     @ews_guard("Marking read/unread")
-    def on_message_table_toggle_read_requested(self, event: MessageTable.ToggleReadRequested) -> None:
+    def on_message_table_toggle_read_requested(
+        self, event: MessageTable.ToggleReadRequested
+    ) -> None:
         if not self.current_folder_id:
             return
         folder_id = self._folder_of(event.message_id)
         summary = self.query_one("#messages", MessageTable)._by_id.get(event.message_id)
-        is_read = summary.is_read if summary else self.mail_client.get_message(folder_id, event.message_id).is_read
+        is_read = (
+            summary.is_read
+            if summary
+            else self.mail_client.get_message(folder_id, event.message_id).is_read
+        )
         self.mail_client.mark_read(folder_id, event.message_id, read=not is_read)
         self._refresh_keeping_row()  # list + unread counts, cursor stays put
 
@@ -1408,7 +1598,9 @@ class EwstuiApp(App):
         return detail.subject, detail.sender, detail.internet_message_id
 
     @ews_guard("Adding to the priority list")
-    def on_message_table_add_to_priority_requested(self, event: MessageTable.AddToPriorityRequested) -> None:
+    def on_message_table_add_to_priority_requested(
+        self, event: MessageTable.AddToPriorityRequested
+    ) -> None:
         if not self.current_folder_id:
             return
         existing = self.priority_store.find_by_message_id(event.message_id)
@@ -1448,20 +1640,35 @@ class EwstuiApp(App):
                 changes = []
                 if result.priority != existing.priority:
                     if not self.priority_store.set_priority(existing.key, result.priority):
-                        self.notify("That entry changed in todo.txt meanwhile — try again", severity="warning")
+                        self.notify(
+                            "That entry changed in todo.txt meanwhile — try again",
+                            severity="warning",
+                        )
                         return
-                    changes.append(f"priority {result.priority}" if result.priority else "no priority")
+                    changes.append(
+                        f"priority {result.priority}" if result.priority else "no priority"
+                    )
                 if result.note != current:
                     if not self.priority_store.set_note(event.message_id, result.note, subject):
-                        self.notify("That entry changed in todo.txt meanwhile — try again", severity="warning")
+                        self.notify(
+                            "That entry changed in todo.txt meanwhile — try again",
+                            severity="warning",
+                        )
                         return
                     changes.append("note removed" if not result.note else "note updated")
                 if changes:
                     self.notify(", ".join(changes).capitalize())
                     self._priorities_changed()
 
-            self.push_screen(AddNoteScreen(label=f"Edit note for: {subject}  (Ctrl+S / Enter to save, Esc to cancel)",
-                                           value=current, priority=existing.priority, show_priority=True), _on_edit)
+            self.push_screen(
+                AddNoteScreen(
+                    label=f"Edit note for: {subject}  (Ctrl+S / Enter to save, Esc to cancel)",
+                    value=current,
+                    priority=existing.priority,
+                    show_priority=True,
+                ),
+                _on_edit,
+            )
             return
 
         def _on_result(result: NoteResult | None) -> None:
@@ -1481,7 +1688,9 @@ class EwstuiApp(App):
             self.notify(f"Added to priority list, {pri}, {note} ({self._priority_path()})")
             self._priorities_changed()
 
-        self.push_screen(AddNoteScreen(label=f"Note for: {subject}", show_priority=True), _on_result)
+        self.push_screen(
+            AddNoteScreen(label=f"Note for: {subject}", show_priority=True), _on_result
+        )
 
     def on_message_table_archive_requested(self, event: MessageTable.ArchiveRequested) -> None:
         self._start_single("archive", event.message_id)
@@ -1496,7 +1705,9 @@ class EwstuiApp(App):
             if dest_id is not None:
                 self._start_single("move", event.message_id, dest_id=dest_id)
 
-        self.push_screen(MoveToFolderScreen(item[2], folders, self._recent_move_targets, item[1]), _move)
+        self.push_screen(
+            MoveToFolderScreen(item[2], folders, self._recent_move_targets, item[1]), _move
+        )
 
     def _single_item(self, message_id: str) -> tuple[str, str, str] | None:
         """(message id, its folder, subject) for one listed message; the
@@ -1544,7 +1755,11 @@ class EwstuiApp(App):
     def on_message_table_bulk_requested(self, event: MessageTable.BulkRequested) -> None:
         table = self.query_one("#messages", MessageTable)
         # (message id, its folder, subject) — subject from the list, so no fetch per message
-        items = [(mid, self._folder_of(mid), table._by_id[mid].subject) for mid in event.message_ids if mid in table._by_id]
+        items = [
+            (mid, self._folder_of(mid), table._by_id[mid].subject)
+            for mid in event.message_ids
+            if mid in table._by_id
+        ]
         if not items:
             return
         top_row = table.get_row_index(items[0][0])
@@ -1556,7 +1771,12 @@ class EwstuiApp(App):
                     self._start_bulk("move", items, top_row, dest_id=dest_id)
 
             self.push_screen(
-                MoveToFolderScreen(f"{len(items)} messages", folders, self._recent_move_targets, self.current_folder_id),
+                MoveToFolderScreen(
+                    f"{len(items)} messages",
+                    folders,
+                    self._recent_move_targets,
+                    self.current_folder_id,
+                ),
                 _picked,
             )
             return
@@ -1569,8 +1789,15 @@ class EwstuiApp(App):
     # Actions that take the email out of the list: done optimistically.
     REMOVING_ACTIONS = ("delete", "archive", "move")
 
-    def _start_bulk(self, action: str, items: list, top_row: int, dest_id: str | None = None, extra=None,
-                    single: bool = False) -> None:
+    def _start_bulk(
+        self,
+        action: str,
+        items: list,
+        top_row: int,
+        dest_id: str | None = None,
+        extra=None,
+        single: bool = False,
+    ) -> None:
         """Run `action` on `items` in a background worker. Deleted /
         archived / moved emails leave the list at once, so you can go on
         with the next one while Exchange catches up; they come back if
@@ -1578,18 +1805,24 @@ class EwstuiApp(App):
         if not single:
             self.notify(f"{self.BULK_VERBS[action][0]} {len(items)} messages…", timeout=3)
         if action == "move":
-            self._recent_move_targets = [dest_id] + [f for f in self._recent_move_targets if f != dest_id][:4]
+            self._recent_move_targets = [dest_id] + [
+                f for f in self._recent_move_targets if f != dest_id
+            ][:4]
         if action in self.REMOVING_ACTIONS:
             ids = {mid for mid, _, _ in items}
             self._pending_removal |= ids
             self.query_one("#messages", MessageTable).remove_messages(ids)
-            self._message_snapshot = None  # the list changed: the next refresh applies whatever it finds
+            self._message_snapshot = (
+                None  # the list changed: the next refresh applies whatever it finds
+            )
         self._in_flight[self.BULK_VERBS[action][0].lower()] += len(items)
         self._update_activity()
         self._bulk_worker(action, items, top_row, dest_id, extra, single)
 
     @work(thread=True, group="bulk")
-    def _bulk_worker(self, action: str, items: list, top_row: int, dest_id: str | None, extra, single: bool) -> None:
+    def _bulk_worker(
+        self, action: str, items: list, top_row: int, dest_id: str | None, extra, single: bool
+    ) -> None:
         """One EWS call per message, off the UI thread; results applied by
         _bulk_done. A failure on one message doesn't stop the rest. One
         batch at a time, so actions reach Exchange in the order you made
@@ -1613,10 +1846,21 @@ class EwstuiApp(App):
                     errors.append((message_id, e))
                     continue
                 done.append((message_id, folder_id, subject, result))
-        self.call_from_thread(self._bulk_done, action, items, done, errors, top_row, dest_id, extra, single)
+        self.call_from_thread(
+            self._bulk_done, action, items, done, errors, top_row, dest_id, extra, single
+        )
 
-    def _bulk_done(self, action: str, items: list, done: list, errors: list, top_row: int, dest_id, extra,
-                   single: bool) -> None:
+    def _bulk_done(
+        self,
+        action: str,
+        items: list,
+        done: list,
+        errors: list,
+        top_row: int,
+        dest_id,
+        extra,
+        single: bool,
+    ) -> None:
         self._in_flight[self.BULK_VERBS[action][0].lower()] -= len(items)
         self._update_activity()
         verb = self.BULK_VERBS[action][1]
@@ -1631,7 +1875,11 @@ class EwstuiApp(App):
             if single:
                 if undo:
                     self.undo_stack.append(undo[0])
-                    done_text = f"Moved to {self._folder_name(dest_id)}" if action == "move" else self.SINGLE_DONE[action]
+                    done_text = (
+                        f"Moved to {self._folder_name(dest_id)}"
+                        if action == "move"
+                        else self.SINGLE_DONE[action]
+                    )
                     self.notify(done_text + " — press u to undo")
                 elif done:
                     self.notify("Message permanently deleted (can't be undone)", severity="warning")
@@ -1660,17 +1908,26 @@ class EwstuiApp(App):
                     priority=None,
                     internet_id=detail.internet_message_id,
                 )
-            self.notify(f"Added {len(done)} messages to the priority list ({self._priority_path()})")
+            self.notify(
+                f"Added {len(done)} messages to the priority list ({self._priority_path()})"
+            )
             self._priorities_changed()
         if errors and single:
-            self.notify(f"{action.capitalize()} failed: {errors[0][1]}", severity="error", timeout=10)
+            self.notify(
+                f"{action.capitalize()} failed: {errors[0][1]}", severity="error", timeout=10
+            )
         elif errors:
-            self.notify(f"{len(errors)} message(s) failed: {errors[0][1]}", severity="error", timeout=10)
+            self.notify(
+                f"{len(errors)} message(s) failed: {errors[0][1]}", severity="error", timeout=10
+            )
 
     SINGLE_DONE = {"delete": "Moved to Deleted Items", "archive": "Message archived"}
 
     def _folder_name(self, folder_id: str | None) -> str:
-        return next((f.name for f in self.query_one("#folders", FolderList).folders if f.id == folder_id), "folder")
+        return next(
+            (f.name for f in self.query_one("#folders", FolderList).folders if f.id == folder_id),
+            "folder",
+        )
 
     def _update_activity(self) -> None:
         """What's running in the background, for the status bar: actions
@@ -1688,7 +1945,9 @@ class EwstuiApp(App):
         restored, errors = [], []
         for entry in entries:
             try:
-                new = self.mail_client.move_message(entry.moved.folder_id, entry.moved.message_id, entry.original_folder_id)
+                new = self.mail_client.move_message(
+                    entry.moved.folder_id, entry.moved.message_id, entry.original_folder_id
+                )
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
                 continue
@@ -1701,10 +1960,16 @@ class EwstuiApp(App):
         if restored:
             self.notify(f"Restored {len(restored)} {restored[0][0].verb} messages")
         if errors:
-            self.notify(f"{len(errors)} message(s) couldn't be restored: {errors[0]}", severity="error", timeout=10)
+            self.notify(
+                f"{len(errors)} message(s) couldn't be restored: {errors[0]}",
+                severity="error",
+                timeout=10,
+            )
         self.select_folder(self.current_folder_id)
 
-    def on_message_table_view_attachments_requested(self, event: MessageTable.ViewAttachmentsRequested) -> None:
+    def on_message_table_view_attachments_requested(
+        self, event: MessageTable.ViewAttachmentsRequested
+    ) -> None:
         item = self._single_item(event.message_id)
         if item is None:
             return
@@ -1718,11 +1983,15 @@ class EwstuiApp(App):
             attachments = self.mail_client.list_attachments(folder_id, message_id)
         except Exception as e:  # noqa: BLE001
             log.warning("listing attachments failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Failed to load attachments: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Failed to load attachments: {e}", severity="error", timeout=10
+            )
             return
         self.call_from_thread(self._show_attachments, message_id, folder_id, subject, attachments)
 
-    def _show_attachments(self, message_id: str, folder_id: str, subject: str, attachments: list) -> None:
+    def _show_attachments(
+        self, message_id: str, folder_id: str, subject: str, attachments: list
+    ) -> None:
         if not attachments:
             self.notify("No attachments on this message")
             return
@@ -1732,33 +2001,51 @@ class EwstuiApp(App):
                 return
             ids = choice["ids"]
             if choice.get("skipped"):
-                self.notify(f"Skipped {choice['skipped']} embedded item(s): not downloadable", severity="warning")
+                self.notify(
+                    f"Skipped {choice['skipped']} embedded item(s): not downloadable",
+                    severity="warning",
+                )
             chosen = [a for a in attachments if a.id in ids]
             if choice["action"] == "open":
-                self._download_attachments(folder_id, message_id, chosen, self.config.attachment_dir, "open", False)
+                self._download_attachments(
+                    folder_id, message_id, chosen, self.config.attachment_dir, "open", False
+                )
                 return
-            title = f"Save “{chosen[0].name}” to…" if len(chosen) == 1 else f"Save {len(chosen)} attachments to…"
+            title = (
+                f"Save “{chosen[0].name}” to…"
+                if len(chosen) == 1
+                else f"Save {len(chosen)} attachments to…"
+            )
 
             def _to_folder(picked) -> None:
                 if picked is not None:
-                    self._download_attachments(folder_id, message_id, chosen, picked.path, "save", picked.open)
+                    self._download_attachments(
+                        folder_id, message_id, chosen, picked.path, "save", picked.open
+                    )
 
             self.push_screen(
-                PathPickerScreen(title, first=[*self._recent_save_dirs, self.config.attachment_dir]),
+                PathPickerScreen(
+                    title, first=[*self._recent_save_dirs, self.config.attachment_dir]
+                ),
                 _to_folder,
             )
 
         self.push_screen(AttachmentListScreen(subject, attachments), _on_result)
 
     @work(thread=True, group="attachments-download")
-    def _download_attachments(self, folder_id: str, message_id: str, chosen: list, dest_dir, then: str,
-                              show_folder: bool) -> None:
+    def _download_attachments(
+        self, folder_id: str, message_id: str, chosen: list, dest_dir, then: str, show_folder: bool
+    ) -> None:
         """Download in the background, progress in the status bar; then
         open the files (`then="open"`) or report where they were saved."""
         saved = self._save_attachments_with_progress(folder_id, message_id, chosen, dest_dir)
-        self.call_from_thread(self._attachments_downloaded, saved, Path(dest_dir), then, show_folder)
+        self.call_from_thread(
+            self._attachments_downloaded, saved, Path(dest_dir), then, show_folder
+        )
 
-    def _save_attachments_with_progress(self, folder_id: str, message_id: str, chosen: list, dest_dir) -> list[Path]:
+    def _save_attachments_with_progress(
+        self, folder_id: str, message_id: str, chosen: list, dest_dir
+    ) -> list[Path]:
         """In a worker thread: download `chosen` into `dest_dir`, showing
         progress in the status bar. The paths saved; a failed one is
         reported and skipped."""
@@ -1769,17 +2056,27 @@ class EwstuiApp(App):
 
             def progress(done: int, total: int, name=name, last=last) -> None:
                 now = time_module.monotonic()
-                if now - last[0] < 0.2 and done < total:  # a few status-bar updates a second is plenty
+                if (
+                    now - last[0] < 0.2 and done < total
+                ):  # a few status-bar updates a second is plenty
                     return
                 last[0] = now
-                self.call_from_thread(self._set_download_progress, f"⇣ {name} {_mb(done)}/{_mb(total)}")
+                self.call_from_thread(
+                    self._set_download_progress, f"⇣ {name} {_mb(done)}/{_mb(total)}"
+                )
 
             self.call_from_thread(self._set_download_progress, f"⇣ {name} 0/{_mb(att.size)}")
             try:
-                saved.append(self.mail_client.save_attachment(folder_id, message_id, att.id, dest_dir, progress=progress))
+                saved.append(
+                    self.mail_client.save_attachment(
+                        folder_id, message_id, att.id, dest_dir, progress=progress
+                    )
+                )
             except Exception as e:  # noqa: BLE001
                 log.warning("saving attachment %r to %s failed", att.id, dest_dir, exc_info=True)
-                self.call_from_thread(self.notify, f"Failed to save attachment: {e}", severity="error", timeout=10)
+                self.call_from_thread(
+                    self.notify, f"Failed to save attachment: {e}", severity="error", timeout=10
+                )
         self.call_from_thread(self._set_download_progress, "")
         return saved
 
@@ -1787,7 +2084,9 @@ class EwstuiApp(App):
         self._download_progress = text
         self._update_activity()
 
-    def _attachments_downloaded(self, saved: list[Path], folder: Path, then: str, show_folder: bool) -> None:
+    def _attachments_downloaded(
+        self, saved: list[Path], folder: Path, then: str, show_folder: bool
+    ) -> None:
         if not saved:
             return
         if then == "open":
@@ -1802,19 +2101,26 @@ class EwstuiApp(App):
                     log.warning("opening %s failed: %s", path, e)
                     failed.append(f"{path.name}: {e}")
             where = display_path(folder, Path.home())
-            self.notify(f"Saved {len(saved)} files to {where} and opening them"
-                        + (f" (couldn't open {len(failed)}: {failed[0]})" if failed else ""))
+            self.notify(
+                f"Saved {len(saved)} files to {where} and opening them"
+                + (f" (couldn't open {len(failed)}: {failed[0]})" if failed else "")
+            )
             return
         self._recent_save_dirs = [folder] + [d for d in self._recent_save_dirs if d != folder][:4]
-        shown = display_path(saved[0], Path.home()) if len(saved) == 1 else \
-            f"{len(saved)} files to {display_path(folder, Path.home())}"
+        shown = (
+            display_path(saved[0], Path.home())
+            if len(saved) == 1
+            else f"{len(saved)} files to {display_path(folder, Path.home())}"
+        )
         message = f"Saved {shown}" if len(saved) > 1 else f"Saved to {shown}"
         if show_folder:  # Cmd+Enter / Ctrl+O: and show the folder (Finder)
             try:
                 open_with_default_app(folder)
             except OpenError as e:
                 log.warning("opening folder %s failed: %s", folder, e)
-                self.notify(f"{message}, but couldn't open the folder: {e}", severity="warning", timeout=10)
+                self.notify(
+                    f"{message}, but couldn't open the folder: {e}", severity="warning", timeout=10
+                )
                 return
             message += " — opening the folder"
         self.notify(message)
@@ -1846,13 +2152,22 @@ class EwstuiApp(App):
         settings = self.config.agent
         try:
             detail = detail or self.mail_client.get_message(folder_id, message_id)
-            attachments = [a for a in self.mail_client.list_attachments(folder_id, message_id) if a.is_file]
-            folder = ask_agent.task_folder(settings, detail.subject, datetime.now(), self.config.account)
+            attachments = [
+                a for a in self.mail_client.list_attachments(folder_id, message_id) if a.is_file
+            ]
+            folder = ask_agent.task_folder(
+                settings, detail.subject, datetime.now(), self.config.account
+            )
             folder.mkdir(parents=True, exist_ok=True)
             saved = self._save_attachments_with_progress(folder_id, message_id, attachments, folder)
             email_path = ask_agent.write_email(folder, detail, [p.name for p in saved])
-            prompt = ask_agent.build_prompt(instruction, email_path, detail, saved,
-                                            ask_agent.ewstui_command(self.config.account))
+            prompt = ask_agent.build_prompt(
+                instruction,
+                email_path,
+                detail,
+                saved,
+                ask_agent.ewstui_command(self.config.account),
+            )
             (folder / "prompt.md").write_text(prompt)
             launched = ask_agent.launch(settings.workdir, prompt, settings)
         except ask_agent.NoTerminal as e:
@@ -1864,8 +2179,14 @@ class EwstuiApp(App):
             return
         self.call_from_thread(self._agent_done, folder, None, None, "", launched)
 
-    def _agent_done(self, folder: Path | None, manual_command: str | None, error: Exception | None,
-                    reason: str = "", launched: object = None) -> None:
+    def _agent_done(
+        self,
+        folder: Path | None,
+        manual_command: str | None,
+        error: Exception | None,
+        reason: str = "",
+        launched: object = None,
+    ) -> None:
         """Say how handing the email to the agent went.
 
         Parameters
@@ -1890,25 +2211,37 @@ class EwstuiApp(App):
         elif manual_command is not None:
             self.copy_to_clipboard(manual_command)
             reason = reason or "couldn't tell which terminal this is to open a new tab in"
-            self.notify(f"{reason[:1].upper()}{reason[1:]}: the command to start the agent is on the clipboard — "
-                        "paste it in a new tab (or set terminal in [llm-agent])",
-                        severity="warning", timeout=15)
+            self.notify(
+                f"{reason[:1].upper()}{reason[1:]}: the command to start the agent is on the clipboard — "
+                "paste it in a new tab (or set terminal in [llm-agent])",
+                severity="warning",
+                timeout=15,
+            )
         else:
             where = display_path(folder, Path.home())
             note = getattr(launched, "note", "")
             if note:
-                self.notify(f"Agent started in a new window — {note}. For tabs, allow Alacritty in "
-                            f"System Settings → Privacy & Security → Accessibility. Email in {where}",
-                            severity="warning", timeout=15)
+                self.notify(
+                    f"Agent started in a new window — {note}. For tabs, allow Alacritty in "
+                    f"System Settings → Privacy & Security → Accessibility. Email in {where}",
+                    severity="warning",
+                    timeout=15,
+                )
             else:
-                self.notify(f"Agent started in a new {getattr(launched, 'where', 'tab')} — email in {where}")
+                self.notify(
+                    f"Agent started in a new {getattr(launched, 'where', 'tab')} — email in {where}"
+                )
 
     def _open_with_system_default(self, path) -> None:
         try:
             open_with_default_app(path)
         except OpenError as e:
             log.warning("opening %s failed: %s", path, e)
-            self.notify(f"Saved to {path}, but couldn't open it automatically: {e}", severity="warning", timeout=10)
+            self.notify(
+                f"Saved to {path}, but couldn't open it automatically: {e}",
+                severity="warning",
+                timeout=10,
+            )
             return
         self.notify(f"Saved to {path} and opening it")
 
@@ -1930,12 +2263,17 @@ class EwstuiApp(App):
 
     def _priority_file_changed(self) -> None:
         """A key no longer matched: the file changed on disk under us."""
-        self.notify(f"{self.config.priority_file.name} changed on disk — reloaded, nothing was changed", severity="warning")
+        self.notify(
+            f"{self.config.priority_file.name} changed on disk — reloaded, nothing was changed",
+            severity="warning",
+        )
         self.load_priority_list()
 
     def _priorities_changed(self) -> None:
         self.load_priority_list()
-        self.query_one("#messages", MessageTable).set_priorities(self.priority_store.priorities_by_message())
+        self.query_one("#messages", MessageTable).set_priorities(
+            self.priority_store.priorities_by_message()
+        )
         self._update_status()  # the F filter's count in the header
 
     def on_priority_view_priority_changed(self, event: PriorityView.PriorityChanged) -> None:
@@ -1960,7 +2298,14 @@ class EwstuiApp(App):
         self._priorities_changed()
 
     def on_priority_view_entry_opened(self, event: PriorityView.EntryOpened) -> None:
-        entry = next((e for e in self.priority_store.list_entries(include_completed=True) if e.key == event.entry_key), None)
+        entry = next(
+            (
+                e
+                for e in self.priority_store.list_entries(include_completed=True)
+                if e.key == event.entry_key
+            ),
+            None,
+        )
         if entry is None:
             return
         if not entry.message_id or not entry.folder_id:
@@ -1971,7 +2316,9 @@ class EwstuiApp(App):
         self._pending_jump = (entry.key, entry.folder_id, entry.message_id, entry.internet_id)
         self.action_show_mail()
 
-    def _jump_to_entry(self, key: str, folder_id: str, message_id: str, internet_id: str | None) -> None:
+    def _jump_to_entry(
+        self, key: str, folder_id: str, message_id: str, internet_id: str | None
+    ) -> None:
         """Open a prioritised email: where it was last seen if it's still
         there (no search needed), otherwise find it by its Message-ID — it
         may have been moved, in ewstui or elsewhere — and update the entry."""
@@ -2054,13 +2401,17 @@ class EwstuiApp(App):
                 else:  # closed before the details came back
                     self.on_calendar_view_teams_requested(CalendarView.TeamsRequested(ev.id))
             elif what == "delete":
-                self.on_calendar_view_delete_event_requested(CalendarView.DeleteEventRequested(ev.id))
+                self.on_calendar_view_delete_event_requested(
+                    CalendarView.DeleteEventRequested(ev.id)
+                )
 
         screen = EventDetailScreen(event.event)
         self.push_screen(screen, _on_close)
         self._load_event_detail(screen, event.event.id)
 
-    def on_event_detail_screen_answer_requested(self, event: EventDetailScreen.AnswerRequested) -> None:
+    def on_event_detail_screen_answer_requested(
+        self, event: EventDetailScreen.AnswerRequested
+    ) -> None:
         """i in the event popup: the same answer screen as for an invite in
         the mail (accept / tentative / decline, a note, send or not, a new
         time), then the popup shows your new answer."""
@@ -2072,17 +2423,35 @@ class EwstuiApp(App):
         def _on_result(result: dict | None) -> None:
             if result is None:
                 return
-            self.notify("Sending your response…" if result["send"] else "Updating your calendar…", timeout=3)
+            self.notify(
+                "Sending your response…" if result["send"] else "Updating your calendar…", timeout=3
+            )
             popup.set_loading()
-            self._answer_event(popup, detail, result["response"], result["note"], result["send"], result["proposed"])
+            self._answer_event(
+                popup,
+                detail,
+                result["response"],
+                result["note"],
+                result["send"],
+                result["proposed"],
+            )
 
         organizer = detail.names.get(detail.organizer, detail.organizer)
-        self.push_screen(InviteResponseScreen(detail.subject, meeting, day_events, organizer_name=organizer),
-                         _on_result)
+        self.push_screen(
+            InviteResponseScreen(detail.subject, meeting, day_events, organizer_name=organizer),
+            _on_result,
+        )
 
     @work(thread=True, group="invite-respond")
-    def _answer_event(self, popup: EventDetailScreen, detail: EventDetail, response: str, note: str, send: bool,
-                      proposed: tuple[datetime, datetime] | None) -> None:
+    def _answer_event(
+        self,
+        popup: EventDetailScreen,
+        detail: EventDetail,
+        response: str,
+        note: str,
+        send: bool,
+        proposed: tuple[datetime, datetime] | None,
+    ) -> None:
         """Send the answer to a meeting from the calendar, off the UI thread.
 
         Parameters
@@ -2101,10 +2470,14 @@ class EwstuiApp(App):
             A new time to propose.
         """
         try:
-            self.calendar_client.respond_to_event(detail.id, response, note=note, send=send, proposed=proposed)
+            self.calendar_client.respond_to_event(
+                detail.id, response, note=note, send=send, proposed=proposed
+            )
         except Exception as e:  # noqa: BLE001
             log.warning("answering a meeting failed", exc_info=True)
-            self.call_from_thread(self.notify, f"Answering the meeting failed: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Answering the meeting failed: {e}", severity="error", timeout=10
+            )
             self.call_from_thread(popup.set_detail, detail)  # as it was
             return
         done = INVITE_DONE[response]
@@ -2112,8 +2485,9 @@ class EwstuiApp(App):
             done += f", proposing {proposed[0]:%a %d %b %H:%M}–{proposed[1]:%H:%M}"
         self.call_from_thread(self._event_answered, popup, detail, response, done, send)
 
-    def _event_answered(self, popup: EventDetailScreen, detail: EventDetail, response: str, done: str,
-                        sent: bool) -> None:
+    def _event_answered(
+        self, popup: EventDetailScreen, detail: EventDetail, response: str, done: str, sent: bool
+    ) -> None:
         """Say what happened and show the calendar as it is now.
 
         Parameters
@@ -2132,8 +2506,15 @@ class EwstuiApp(App):
         """
         self._invite_days.clear()  # your calendar changed
         organizer = detail.names.get(detail.organizer, detail.organizer)
-        self.notify(f"{done} “{detail.subject}”" + (f" — response sent to {organizer}" if sent
-                                                   else " (your calendar only, nothing sent)"), timeout=6)
+        self.notify(
+            f"{done} “{detail.subject}”"
+            + (
+                f" — response sent to {organizer}"
+                if sent
+                else " (your calendar only, nothing sent)"
+            ),
+            timeout=6,
+        )
         self.load_calendar_range()
         if response == "decline":
             if popup.is_attached:
@@ -2165,34 +2546,61 @@ class EwstuiApp(App):
             if result is None:
                 return
             if result.get("teams"):
-                self._schedule_in_teams(result["subject"], result["start"], result["end"], attendees=result["attendees"],
-                                        location=result["location"], content=result["notes"])
+                self._schedule_in_teams(
+                    result["subject"],
+                    result["start"],
+                    result["end"],
+                    attendees=result["attendees"],
+                    location=result["location"],
+                    content=result["notes"],
+                )
                 return
             try:
                 self.calendar_client.create_event(
-                    subject=result["subject"], start=result["start"], end=result["end"], location=result["location"],
-                    body=result["notes"], attendees=result["attendees"] or None,
+                    subject=result["subject"],
+                    start=result["start"],
+                    end=result["end"],
+                    location=result["location"],
+                    body=result["notes"],
+                    attendees=result["attendees"] or None,
                 )
             except Exception as e:  # noqa: BLE001 - surface any EWS error, never crash
                 log.warning("creating event failed", exc_info=True)
                 self.notify(f"Creating the event failed: {e}", severity="error", timeout=10)
                 return
             n = len(result["attendees"])
-            self.notify(f"Event created — invitation sent to {n} attendee{'s' if n != 1 else ''}" if n else "Event created")
+            self.notify(
+                f"Event created — invitation sent to {n} attendee{'s' if n != 1 else ''}"
+                if n
+                else "Event created"
+            )
             self.load_calendar_range()
 
         now = datetime.now()
         day = event.day
         if day is None and event.after is None:
             today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            in_range = self.calendar_range_start <= today < self.calendar_range_start + timedelta(days=self.calendar_range_days)
+            in_range = (
+                self.calendar_range_start
+                <= today
+                < self.calendar_range_start + timedelta(days=self.calendar_range_days)
+            )
             day = (today if in_range else self.calendar_range_start).date()
         start = choose_new_event_start(now, day=day, after=event.after)
-        self.push_screen(NewEventScreen(default_start=start, free_busy=self.calendar_client.people_free_busy),
-                         _on_result)
+        self.push_screen(
+            NewEventScreen(default_start=start, free_busy=self.calendar_client.people_free_busy),
+            _on_result,
+        )
 
-    def _schedule_in_teams(self, subject: str, start, end, attendees: list[str] | None = None,
-                           location: str = "", content: str = "") -> None:
+    def _schedule_in_teams(
+        self,
+        subject: str,
+        start,
+        end,
+        attendees: list[str] | None = None,
+        location: str = "",
+        content: str = "",
+    ) -> None:
         """Ctrl+T: open Teams' own "New meeting" form, filled in (see
         teams.py) — Exchange can't make the Teams join link, Teams does."""
         text = "\n\n".join(p for p in (f"Location: {location}" if location else "", content) if p)
@@ -2203,8 +2611,10 @@ class EwstuiApp(App):
             self.notify(f"Couldn't open Teams: {e}", severity="error", timeout=10)
             return
         place = "the Teams app" if where == "app" else "Teams in your browser"
-        self.notify(f"Opened “{subject}” in {place} — add attendees there if you like, and send it from Teams",
-                    timeout=10)
+        self.notify(
+            f"Opened “{subject}” in {place} — add attendees there if you like, and send it from Teams",
+            timeout=10,
+        )
 
     # -- folder pane arrangement (V to move, H to hide) -----------------------------
 
@@ -2212,11 +2622,15 @@ class EwstuiApp(App):
         self.config.folder_prefs = event.prefs
         notice = event.notice or "Folder order saved"
         if not (self.config.account and self.config.config_path):
-            self.notify(f"{notice} (this session only — start with --account NAME to keep it)", timeout=6)
+            self.notify(
+                f"{notice} (this session only — start with --account NAME to keep it)", timeout=6
+            )
             return
         names = {f.id: f.name for f in self.query_one("#folders", FolderList)._all}
         try:
-            config_file.save_folder_prefs(self.config.config_path, self.config.account, event.prefs, names)
+            config_file.save_folder_prefs(
+                self.config.config_path, self.config.account, event.prefs, names
+            )
         except (OSError, config_file.ConfigFileError) as e:
             self.notify(f"{notice}, but couldn't save it: {e}", severity="warning", timeout=10)
             return
@@ -2239,7 +2653,9 @@ class EwstuiApp(App):
         try:
             config_file.add_room(self.config.config_path, self.config.account, room)
         except (OSError, config_file.ConfigFileError) as e:
-            self.notify(f"Added {room.name}, but couldn't save it: {e}", severity="warning", timeout=10)
+            self.notify(
+                f"Added {room.name}, but couldn't save it: {e}", severity="warning", timeout=10
+            )
             return
         self.notify(f"Added {room.name} to your room list ({self.config.config_path})")
 
@@ -2253,10 +2669,17 @@ class EwstuiApp(App):
             def _on_event(details: dict | None) -> None:
                 if details is None:
                     return
-                if details.get("teams"):  # a Teams meeting in the room(s): invited as attendees, which books them
-                    self._schedule_in_teams(details["subject"], details["start"], details["end"],
-                                            attendees=[*details["attendees"], *[r.email for r in rooms]],
-                                            location=details["location"], content=details["notes"])
+                if details.get(
+                    "teams"
+                ):  # a Teams meeting in the room(s): invited as attendees, which books them
+                    self._schedule_in_teams(
+                        details["subject"],
+                        details["start"],
+                        details["end"],
+                        attendees=[*details["attendees"], *[r.email for r in rooms]],
+                        location=details["location"],
+                        content=details["notes"],
+                    )
                     return
                 try:
                     self.calendar_client.create_event(
@@ -2318,21 +2741,34 @@ class EwstuiApp(App):
         link = teams.find_join_link(f"{detail.body_text}\n{detail.location}")
         if link:
             where = teams.join_meeting(link)
-            self.notify(f"Opening the Teams meeting “{detail.subject}” in {'Teams' if where == 'app' else 'your browser'}")
+            self.notify(
+                f"Opening the Teams meeting “{detail.subject}” in {'Teams' if where == 'app' else 'your browser'}"
+            )
             return
-        self._schedule_in_teams(detail.subject, detail.start, detail.end,
-                                attendees=[*detail.attendees, *detail.resources],
-                                location=detail.location, content=detail.body_text)
-        self.notify("That event has no Teams meeting: this is a new one in Teams — the old event stays (d deletes it)",
-                    timeout=10)
+        self._schedule_in_teams(
+            detail.subject,
+            detail.start,
+            detail.end,
+            attendees=[*detail.attendees, *detail.resources],
+            location=detail.location,
+            content=detail.body_text,
+        )
+        self.notify(
+            "That event has no Teams meeting: this is a new one in Teams — the old event stays (d deletes it)",
+            timeout=10,
+        )
 
     @ews_guard("Deleting the event")
-    def on_calendar_view_delete_event_requested(self, event: CalendarView.DeleteEventRequested) -> None:
+    def on_calendar_view_delete_event_requested(
+        self, event: CalendarView.DeleteEventRequested
+    ) -> None:
         self.calendar_client.delete_event(event.event_id)
         self.notify("Event deleted")
         self.load_calendar_range()
 
-    def on_calendar_view_range_shift_requested(self, event: CalendarView.RangeShiftRequested) -> None:
+    def on_calendar_view_range_shift_requested(
+        self, event: CalendarView.RangeShiftRequested
+    ) -> None:
         self.calendar_range_start += timedelta(weeks=event.direction)
         self.load_calendar_range()
 
@@ -2369,9 +2805,15 @@ class EwstuiApp(App):
         # The main view's focus, even while a popup (help, links, …) has its
         # own: the hints describe the view underneath and stay put.
         focused = self.screen_stack[0].focused
-        pane = {FolderList: "folders", MessageTable: "messages", PreviewPane: "preview",
-                WeekGrid: "calendar-week"}.get(type(focused), mode)
-        if focused is not None and any(isinstance(a, EventFromEmailPanel) for a in focused.ancestors_with_self):
+        pane = {
+            FolderList: "folders",
+            MessageTable: "messages",
+            PreviewPane: "preview",
+            WeekGrid: "calendar-week",
+        }.get(type(focused), mode)
+        if focused is not None and any(
+            isinstance(a, EventFromEmailPanel) for a in focused.ancestors_with_self
+        ):
             pane = "event"
         if isinstance(focused, SearchBar):
             pane = "find-folder" if focused.scope == "folders" else "search"
@@ -2380,7 +2822,11 @@ class EwstuiApp(App):
         # folder pane always opens rightwards.
         open_key = "o" if pane == "messages" and self.config.layout == "stacked" else "l"
         status.hints = STATUS_HINTS.get(pane, STATUS_HINTS.get(mode, "")).format(open=open_key)
-        if pane == "messages" and self.current_folder_id and self.current_folder_id == getattr(self, "_drafts_id", None):
+        if (
+            pane == "messages"
+            and self.current_folder_id
+            and self.current_folder_id == getattr(self, "_drafts_id", None)
+        ):
             status.hints = status.hints.replace(f"{open_key} open", f"{open_key} edit draft", 1)
         if pane == "folders" and focused.moving is not None:
             status.hints = STATUS_HINTS["moving"]
@@ -2396,12 +2842,21 @@ class EwstuiApp(App):
             table = self.query_one("#messages", MessageTable)
             messages = table._messages
             unread = sum(not m.is_read for m in messages)
-            summary = next((f for f in self.query_one("#folders", FolderList).folders if f.id == self.current_folder_id), None)
+            summary = next(
+                (
+                    f
+                    for f in self.query_one("#folders", FolderList).folders
+                    if f.id == self.current_folder_id
+                ),
+                None,
+            )
             folder = summary.name if summary else ""
             loaded = sum(m.folder_id == self.current_folder_id for m in messages)
             count = f"{len(messages)} messages"
             if summary and summary.total_count > loaded:  # older ones not loaded yet (G loads them)
-                count = f"{len(messages)} of {summary.total_count + len(messages) - loaded} messages"
+                count = (
+                    f"{len(messages)} of {summary.total_count + len(messages) - loaded} messages"
+                )
             items = [(folder, "normal"), (count, "dim")]
             if unread:
                 items.append((f"{unread} unread", "accent"))
@@ -2411,8 +2866,11 @@ class EwstuiApp(App):
                 items.append((f"{len(table.shown_messages())} without a priority", "accent"))
             if self._search_scope == "folder":
                 found = len(table.shown_messages()) if table.search else 0
-                items = [(f"Search {folder}", "normal"), (f"“{table.search}”" if table.search else "type to search", "accent"),
-                         (f"{found} found", "dim")]
+                items = [
+                    (f"Search {folder}", "normal"),
+                    (f"“{table.search}”" if table.search else "type to search", "accent"),
+                    (f"{found} found", "dim"),
+                ]
             top.items = tuple(items)
             status.info = f"{len(messages)} messages"
         elif mode == "priority":
@@ -2427,8 +2885,11 @@ class EwstuiApp(App):
             status.info = f"{n} items"
         else:
             end = self.calendar_range_start + timedelta(days=self.calendar_range_days - 1)
-            top.items = (("Calendar", "normal"), (f"{self.calendar_range_start:%d %b} – {end:%d %b}", "dim"),
-                         ("week grid" if self.config.calendar_view == "week" else "agenda", "dim"))
+            top.items = (
+                ("Calendar", "normal"),
+                (f"{self.calendar_range_start:%d %b} – {end:%d %b}", "dim"),
+                ("week grid" if self.config.calendar_view == "week" else "agenda", "dim"),
+            )
             status.info = ""
 
     def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
@@ -2466,7 +2927,9 @@ class EwstuiApp(App):
         self.query_one("#calendar", CalendarView).set_class(not (visible and not week), "hidden")
         self.query_one("#calendar-week", WeekGrid).set_class(not (visible and week), "hidden")
 
-    def on_calendar_view_view_toggle_requested(self, event: CalendarView.ViewToggleRequested) -> None:
+    def on_calendar_view_view_toggle_requested(
+        self, event: CalendarView.ViewToggleRequested
+    ) -> None:
         """v: switch the calendar between the agenda list and the week grid,
         keeping the cursor's event, and remember the choice in the profile.
 
@@ -2475,7 +2938,10 @@ class EwstuiApp(App):
         event : CalendarView.ViewToggleRequested
             The request.
         """
-        agenda, grid = self.query_one("#calendar", CalendarView), self.query_one("#calendar-week", WeekGrid)
+        agenda, grid = (
+            self.query_one("#calendar", CalendarView),
+            self.query_one("#calendar-week", WeekGrid),
+        )
         if self.config.calendar_view == "week":
             current = grid.find_cursor_event()
             self.config.calendar_view = "agenda"
@@ -2491,14 +2957,18 @@ class EwstuiApp(App):
         self._update_status()
         if self.config.account and self.config.config_path:
             try:
-                config_file.save_calendar_view(self.config.config_path, self.config.account, self.config.calendar_view)
+                config_file.save_calendar_view(
+                    self.config.config_path, self.config.account, self.config.calendar_view
+                )
             except (OSError, config_file.ConfigFileError) as e:
                 self.notify(f"Couldn't save the calendar view: {e}", severity="warning", timeout=8)
 
     def action_undo(self) -> None:
         if self._pending_removal:
             n = sum(self._in_flight.values())
-            self.notify(f"Still working on {n} message(s) — undo once that's done", severity="warning")
+            self.notify(
+                f"Still working on {n} message(s) — undo once that's done", severity="warning"
+            )
             return
         if not self.undo_stack:
             self.notify("Nothing to undo")
@@ -2515,12 +2985,17 @@ class EwstuiApp(App):
         except Exception as e:  # noqa: BLE001 - e.g. already purged from Deleted Items
             self.notify(f"Undo failed: {e}", severity="error", timeout=10)
             return
-        self.priority_store.relocate(entry.moved.message_id, restored.folder_id, restored.message_id)
+        self.priority_store.relocate(
+            entry.moved.message_id, restored.folder_id, restored.message_id
+        )
         self.notify(f"Restored {entry.verb} message: {entry.subject}")
         table = self.query_one("#messages", MessageTable)
         # In thread view a restored Sent Items reply shows up in this folder's
         # threads too, so reload whenever threads are on.
-        if table.threaded or self.current_folder_id in (entry.original_folder_id, entry.moved.folder_id):
+        if table.threaded or self.current_folder_id in (
+            entry.original_folder_id,
+            entry.moved.folder_id,
+        ):
             self.select_folder(self.current_folder_id)
             try:
                 table.move_cursor(row=table.get_row_index(restored.message_id))
@@ -2544,8 +3019,12 @@ class EwstuiApp(App):
         quit on the second press."""
         if self._unsent() and not self._quit_confirmed:
             self._quit_confirmed = True
-            self.notify(f"Still sending {self._unsent()} email(s) — wait for it, or quit again to quit anyway "
-                        "(the email is lost)", severity="warning", timeout=10)
+            self.notify(
+                f"Still sending {self._unsent()} email(s) — wait for it, or quit again to quit anyway "
+                "(the email is lost)",
+                severity="warning",
+                timeout=10,
+            )
             return
         await super().action_quit()
 
@@ -2556,17 +3035,23 @@ class EwstuiApp(App):
     def action_compose_new(self) -> None:
         def _send(result: dict) -> None:
             self.mail_client.send_mail(
-                to=_split_addresses(result["to"]), subject=result["subject"], body=result["body"],
+                to=_split_addresses(result["to"]),
+                subject=result["subject"],
+                body=result["body"],
                 cc=_split_addresses(result["cc"]) or None,
             )
 
         def _save_draft(result: dict) -> None:
             self.mail_client.save_draft(
-                to=_split_addresses(result["to"]), subject=result["subject"], body=result["body"],
+                to=_split_addresses(result["to"]),
+                subject=result["subject"],
+                body=result["body"],
                 cc=_split_addresses(result["cc"]) or None,
             )
 
-        self._compose_and_send(ComposeScreen(), _send, sent_message="Message sent", save_draft=_save_draft)
+        self._compose_and_send(
+            ComposeScreen(), _send, sent_message="Message sent", save_draft=_save_draft
+        )
 
     # -- links in the current email (U) ----------------------------------------
 
@@ -2594,7 +3079,9 @@ class EwstuiApp(App):
         try:
             detail = self.mail_client.get_message(folder_id, message_id)
         except Exception as e:  # noqa: BLE001
-            self.call_from_thread(self.notify, f"Couldn't load the message: {e}", severity="error", timeout=10)
+            self.call_from_thread(
+                self.notify, f"Couldn't load the message: {e}", severity="error", timeout=10
+            )
             return
         self.call_from_thread(self._pick_link, detail)
 

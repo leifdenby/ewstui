@@ -7,6 +7,7 @@ clipboard access allowed, kitty, WezTerm, Ghostty, ...; not macOS
 Terminal). On macOS the app also hands the text to `pbcopy`, so copying
 works whatever the terminal.
 """
+
 from __future__ import annotations
 
 import logging
@@ -48,8 +49,12 @@ def copy_to_system_clipboard(text: str) -> bool:
         env.pop("LC_ALL", None)  # it would override LANG
     try:
         subprocess.run(
-            [pbcopy], input=text.encode("utf-8"), env=env,
-            check=True, timeout=PBCOPY_TIMEOUT, capture_output=True,
+            [pbcopy],
+            input=text.encode("utf-8"),
+            env=env,
+            check=True,
+            timeout=PBCOPY_TIMEOUT,
+            capture_output=True,
         )
     except (OSError, subprocess.SubprocessError) as e:
         log.warning("pbcopy failed: %s", e)

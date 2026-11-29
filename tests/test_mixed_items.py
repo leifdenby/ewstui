@@ -2,6 +2,7 @@
 in Drafts is a CalendarItem). Use exchangelib's real item classes so the
 missing attributes (sender, is_read, to_recipients) are the real ones.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -51,7 +52,9 @@ def items():
         CalendarItem(
             subject="Planning meeting",
             organizer=Mailbox(email_address="me@corp.example"),
-            required_attendees=[Attendee(mailbox=Mailbox(email_address="a@corp.example"), response_type="Unknown")],
+            required_attendees=[
+                Attendee(mailbox=Mailbox(email_address="a@corp.example"), response_type="Unknown")
+            ],
             optional_attendees=[Attendee(mailbox=Mailbox(name="Room 4B"), response_type="Unknown")],
             text_body="Agenda: ...",
             datetime_received=WHEN,
@@ -59,7 +62,12 @@ def items():
         "cal1",
     )
     draft = with_id(
-        Message(subject="Unsent draft", sender=None, is_read=True, to_recipients=[Mailbox(email_address="b@corp.example")]),
+        Message(
+            subject="Unsent draft",
+            sender=None,
+            is_read=True,
+            to_recipients=[Mailbox(email_address="b@corp.example")],
+        ),
         "msg1",
     )
     contact = with_id(Contact(subject="Some contact"), "con1")

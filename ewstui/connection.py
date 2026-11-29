@@ -24,6 +24,7 @@ The fix, in layers:
      not minutes; read-only client calls retry once on a fresh connection
      (see ews_client.retry_on_dead_connection).
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -175,10 +176,14 @@ class KeepAliveNoVerifyHTTPAdapter(KeepAliveMixin, NoVerifyHTTPAdapter):
 def install_keepalive_adapter(verify_ssl: bool = True) -> None:
     """Make every new exchangelib session use keepalive sockets. Call
     before the first request (sessions are created lazily)."""
-    BaseProtocol.HTTP_ADAPTER_CLS = KeepAliveHTTPAdapter if verify_ssl else KeepAliveNoVerifyHTTPAdapter
+    BaseProtocol.HTTP_ADAPTER_CLS = (
+        KeepAliveHTTPAdapter if verify_ssl else KeepAliveNoVerifyHTTPAdapter
+    )
 
 
-def harden(protocol, clock=time.time, mono=time.monotonic, monitor: ConnectionMonitor | None = None) -> None:
+def harden(
+    protocol, clock=time.time, mono=time.monotonic, monitor: ConnectionMonitor | None = None
+) -> None:
     """Shorter timeout, and replace pooled sessions after the Mac slept.
 
     Wraps this protocol instance's get_session/release_session: each
@@ -194,7 +199,9 @@ def harden(protocol, clock=time.time, mono=time.monotonic, monitor: ConnectionMo
     monitor = monitor or MONITOR
     protocol.TIMEOUT = REQUEST_TIMEOUT
     # No public setter; Configuration(max_connections=...) sets the same.
-    protocol._session_pool_maxsize = max(getattr(protocol, "_session_pool_maxsize", 1) or 1, POOL_SIZE)
+    protocol._session_pool_maxsize = max(
+        getattr(protocol, "_session_pool_maxsize", 1) or 1, POOL_SIZE
+    )
     get_session, release_session = protocol.get_session, protocol.release_session
     retire_session, close_session = protocol.retire_session, protocol.close_session
     renew_session = getattr(protocol, "renew_session", None)

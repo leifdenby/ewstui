@@ -1,4 +1,5 @@
 """Date separators in the message list: Today, Yesterday, This week, ..."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
@@ -127,7 +128,15 @@ async def test_separators_between_the_days(tmp_path) -> None:
     app = make_app(tmp_path)
     async with app.run_test(size=(160, 40)) as pilot:
         await pilot.pause()
-        assert list_row_ids(app) == ["[Today]", "m1", "m2", "[Yesterday]", "m3", build_old_label(), "m4"]
+        assert list_row_ids(app) == [
+            "[Today]",
+            "m1",
+            "m2",
+            "[Yesterday]",
+            "m3",
+            build_old_label(),
+            "m4",
+        ]
         assert app.query_one("#messages", MessageTable)._current_message_id() == "m1"
         assert app.current_message_id == "m1"
 
@@ -188,7 +197,9 @@ async def test_curly_brackets_without_groups_just_ring(tmp_path) -> None:
         bells = []
         app.bell = lambda: bells.append(1)
         await pilot.press("right_curly_bracket")
-        assert app.query_one("#messages", MessageTable)._current_message_id() == "m1" and bells == [1]
+        assert app.query_one("#messages", MessageTable)._current_message_id() == "m1" and bells == [
+            1
+        ]
 
 
 async def test_deleting_the_last_email_of_a_day_goes_to_the_next_email(tmp_path) -> None:
@@ -216,7 +227,16 @@ async def test_thread_goes_under_the_day_of_its_newest_message(tmp_path) -> None
     app = make_app(tmp_path, "--threads")
     async with app.run_test(size=(160, 40)) as pilot:
         await pilot.pause()
-        assert list_row_ids(app) == ["[Today]", "m1", "m2", "s1", "[Yesterday]", "m3", build_old_label(), "m4"]
+        assert list_row_ids(app) == [
+            "[Today]",
+            "m1",
+            "m2",
+            "s1",
+            "[Yesterday]",
+            "m3",
+            build_old_label(),
+            "m4",
+        ]
 
 
 async def test_no_separators_in_search_results(tmp_path) -> None:
@@ -254,4 +274,7 @@ def test_date_groups_setting_from_config_and_cli(tmp_path) -> None:
     assert config_from_args(["--demo"]).date_groups is True
     assert config_from_args(["--demo", "--no-date-groups"]).date_groups is False
     assert config_from_args(["--config", str(path), "--account", "work"]).date_groups is False
-    assert config_from_args(["--config", str(path), "--account", "work", "--date-groups"]).date_groups is True
+    assert (
+        config_from_args(["--config", str(path), "--account", "work", "--date-groups"]).date_groups
+        is True
+    )

@@ -1,5 +1,6 @@
 """Ctrl+O in the compose view: your calendar beside the email, working days
 as columns and weeks as rows, each day listing its booked time slots."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -48,8 +49,14 @@ def test_by_day_lists_all_day_first_and_spreads_multi_day_events():
 
 def test_slot_text():
     assert slot_text(ev("Standup", at(MON, 9), at(MON, 9, 15)), 30) == "09:00–09:15 Standup"
-    assert slot_text(ev("A very long meeting title", at(MON, 9), at(MON, 10)), 16) == "09:00–10:00 A v…"
-    assert slot_text(ev("Holiday", at(MON, 0), at(MON, 0) + timedelta(days=1), all_day=True), 20) == "all day Holiday"
+    assert (
+        slot_text(ev("A very long meeting title", at(MON, 9), at(MON, 10)), 16)
+        == "09:00–10:00 A v…"
+    )
+    assert (
+        slot_text(ev("Holiday", at(MON, 0), at(MON, 0) + timedelta(days=1), all_day=True), 20)
+        == "all day Holiday"
+    )
 
 
 def make_app(tmp_path) -> EwstuiApp:
@@ -82,7 +89,9 @@ async def test_ctrl_o_shows_the_calendar_beside_the_email(tmp_path):
         if today.weekday() < 5:  # the demo's events are today
             # (a long subject is cut to the day's column)
             assert "09:00–09:15 Standup" in text and "14:00–14:30 1:1 wi…" in text
-        assert calendar.region.x >= screen.query_one("#compose-body", TextArea).region.right  # beside it
+        assert (
+            calendar.region.x >= screen.query_one("#compose-body", TextArea).region.right
+        )  # beside it
         await pilot.press("ctrl+f")
         await settle(app, pilot)
         assert calendar.first == first + timedelta(weeks=3)
@@ -106,7 +115,9 @@ async def test_the_keys_are_shown_at_the_bottom_like_the_other_views(tmp_path):
         bar = app.screen.query_one(HintBar)
         assert bar.region.y == 44  # the bottom line, where the status bar is
         text = str(bar.render())
-        assert text.startswith(" WRITE ") and "Ctrl+S send" in text and "Ctrl+Q save to Drafts" in text
+        assert (
+            text.startswith(" WRITE ") and "Ctrl+S send" in text and "Ctrl+Q save to Drafts" in text
+        )
         assert "Ctrl+O your calendar" in text
         await pilot.press("ctrl+o")
         await pilot.pause()
@@ -129,7 +140,9 @@ async def test_pick_days_and_enter_puts_your_free_times_in_the_email(tmp_path):
         await pilot.press("ctrl+o")  # into the calendar
         await settle(app, pilot)
         calendar = screen.query_one(WeekCalendar)
-        assert calendar.has_focus and "Space pick day" in str(screen.query_one("#compose-hints").render())
+        assert calendar.has_focus and "Space pick day" in str(
+            screen.query_one("#compose-hints").render()
+        )
         first = calendar.cursor
         await pilot.press("space", "l", "l", "space")  # two days, one skipped
         await pilot.pause()
@@ -138,9 +151,13 @@ async def test_pick_days_and_enter_puts_your_free_times_in_the_email(tmp_path):
         await pilot.press("enter")
         await settle(app, pilot)
         assert body.has_focus
-        expected = availability_on(app.calendar_client.list_events(
-            datetime.combine(chosen[0], datetime.min.time()),
-            datetime.combine(chosen[-1] + timedelta(days=1), datetime.min.time())), chosen)
+        expected = availability_on(
+            app.calendar_client.list_events(
+                datetime.combine(chosen[0], datetime.min.time()),
+                datetime.combine(chosen[-1] + timedelta(days=1), datetime.min.time()),
+            ),
+            chosen,
+        )
         assert body.text.startswith("Hi,\n" + expected)
         assert calendar.picked == set()  # used up
 
@@ -164,7 +181,10 @@ async def test_v_selects_a_run_of_days_and_escape_drops_it_first(tmp_path):
         assert calendar.has_focus and calendar.anchor is None
         await pilot.press("escape")  # back to writing, the email still open
         await pilot.pause()
-        assert isinstance(app.screen, ComposeScreen) and screen.query_one("#compose-body", TextArea).has_focus
+        assert (
+            isinstance(app.screen, ComposeScreen)
+            and screen.query_one("#compose-body", TextArea).has_focus
+        )
 
 
 async def test_moving_past_the_weeks_shown_pages_them(tmp_path):
@@ -179,7 +199,10 @@ async def test_moving_past_the_weeks_shown_pages_them(tmp_path):
         first = calendar.first
         await pilot.press("j", "j", "j")  # three weeks down: past the three shown
         await settle(app, pilot)
-        assert calendar.first == first + timedelta(weeks=1) and calendar.first <= calendar.cursor <= calendar.last
+        assert (
+            calendar.first == first + timedelta(weeks=1)
+            and calendar.first <= calendar.cursor <= calendar.last
+        )
 
 
 async def test_typing_still_works_with_the_calendar_open(tmp_path):

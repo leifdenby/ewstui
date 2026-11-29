@@ -1,17 +1,17 @@
 """s in the attachments list: save to a folder picked with a fuzzy search
 under the home folder."""
+
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 
+from ewstui import path_picker
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
-import shutil
-
-from ewstui import path_picker
 from ewstui.path_picker import (
     PathPickerScreen,
     display,
@@ -28,8 +28,15 @@ from ewstui.screens import AttachmentListScreen
 @pytest.fixture
 def home(tmp_path, monkeypatch) -> Path:
     home = tmp_path / "home"
-    for d in ["Documents/Work/Invoices", "Documents/Personal", "Downloads", "Library/Caches", ".hidden/x",
-              "code/project/node_modules/pkg", "code/project/src"]:
+    for d in [
+        "Documents/Work/Invoices",
+        "Documents/Personal",
+        "Downloads",
+        "Library/Caches",
+        ".hidden/x",
+        "code/project/node_modules/pkg",
+        "code/project/src",
+    ]:
         (home / d).mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     return home
@@ -37,7 +44,13 @@ def home(tmp_path, monkeypatch) -> Path:
 
 def test_list_dirs_skips_hidden_and_clutter(home):
     found = {display(p, home) for p in list_dirs(home)}
-    assert {"~/Documents", "~/Documents/Work", "~/Documents/Work/Invoices", "~/Downloads", "~/code/project/src"} <= found
+    assert {
+        "~/Documents",
+        "~/Documents/Work",
+        "~/Documents/Work/Invoices",
+        "~/Downloads",
+        "~/code/project/src",
+    } <= found
     assert not any(part in f for f in found for part in ("Library", ".hidden", "node_modules"))
 
 
@@ -58,7 +71,9 @@ def test_rank(home):
 @pytest.mark.skipif(shutil.which("fzf") is None, reason="fzf not installed")
 def test_rank_with_fzf(home):
     dirs = list_dirs(home)
-    assert display(rank(dirs, "invo", home, [], use_fzf=True)[0], home) == "~/Documents/Work/Invoices"
+    assert (
+        display(rank(dirs, "invo", home, [], use_fzf=True)[0], home) == "~/Documents/Work/Invoices"
+    )
     assert rank(dirs, "zzqqxx", home, [], use_fzf=True) == []
     assert fzf_filter(["Documents/Work", "Downloads"], "dl") == ["Downloads"]
 
@@ -66,7 +81,10 @@ def test_rank_with_fzf(home):
 def test_without_fzf_our_own_matching_is_used(home, monkeypatch):
     monkeypatch.setattr(path_picker.shutil, "which", lambda name: None)
     assert fzf_filter(["a"], "a") is None
-    assert display(rank(list_dirs(home), "invo", home, [], use_fzf=True)[0], home) == "~/Documents/Work/Invoices"
+    assert (
+        display(rank(list_dirs(home), "invo", home, [], use_fzf=True)[0], home)
+        == "~/Documents/Work/Invoices"
+    )
 
 
 def test_a_failing_fzf_falls_back(home, monkeypatch):
@@ -74,7 +92,10 @@ def test_a_failing_fzf_falls_back(home, monkeypatch):
         raise OSError("exec format error")
 
     monkeypatch.setattr(path_picker.subprocess, "run", broken)
-    assert display(rank(list_dirs(home), "invo", home, [], use_fzf=True)[0], home) == "~/Documents/Work/Invoices"
+    assert (
+        display(rank(list_dirs(home), "invo", home, [], use_fzf=True)[0], home)
+        == "~/Documents/Work/Invoices"
+    )
 
 
 def test_typed_path(home):
@@ -101,7 +122,9 @@ def test_shortest_path_first(home):
     shown = [display(p, home) for p in rank(list_dirs(home), "work", home, [])]
     assert shown[0] == "~/Documents/Work"  # two levels down, before the three-level one
     assert shown.index("~/Documents/Work") < shown.index("~/Documents/Personal/Work notes")
-    shown = [display(p, home) for p in rank(list_dirs(home), "work", home, [], use_fzf=fzf_available())]
+    shown = [
+        display(p, home) for p in rank(list_dirs(home), "work", home, [], use_fzf=fzf_available())
+    ]
     assert shown[0] == "~/Documents/Work"
 
 
@@ -113,6 +136,7 @@ def test_matching_is_inside_the_base_folder(home):
 
 
 # -- in the app -----------------------------------------------------------------
+
 
 async def settle(app, pilot):
     await pilot.pause()
@@ -152,7 +176,9 @@ async def test_tab_goes_into_the_folder_and_searches_from_there(home, tmp_path):
         await pilot.press("tab")
         await settle(app, pilot)
         assert field.value == "~/Documents/"
-        assert screen._shown[0] == home / "Documents" and home / "Documents" / "Work" in screen._shown
+        assert (
+            screen._shown[0] == home / "Documents" and home / "Documents" / "Work" in screen._shown
+        )
         for step in ("wo", "inv", "20", "q3", "sup", "acm"):  # all the way down, a Tab at a time
             await pilot.press(*step)
             await settle(app, pilot)

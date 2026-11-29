@@ -139,7 +139,9 @@ def assign_lanes(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
         (lane, lanes) for each span, in the order given.
     """
     out: list[tuple[int, int]] = [(0, 1)] * len(spans)
-    order = sorted(range(len(spans)), key=lambda i: spans[i][0])  # stable: ties keep the order given
+    order = sorted(
+        range(len(spans)), key=lambda i: spans[i][0]
+    )  # stable: ties keep the order given
     group: list[int] = []
     lane_of: dict[int, int] = {}
     lane_ends: list[int] = []
@@ -168,7 +170,9 @@ def assign_lanes(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return out
 
 
-def layout_day(events: list[EventSummary], day: date, slot_minutes: int = SLOT_MINUTES) -> list[EventBlock]:
+def layout_day(
+    events: list[EventSummary], day: date, slot_minutes: int = SLOT_MINUTES
+) -> list[EventBlock]:
     """Lay out a day's timed events (all-day ones go in the strip above).
 
     Parameters
@@ -221,13 +225,19 @@ def list_all_day_events(events: list[EventSummary], day: date) -> list[EventSumm
     for event in events:
         if not event.is_all_day:
             continue
-        last_day = (event.end - timedelta(microseconds=1)).date() if event.end > event.start else event.start.date()
+        last_day = (
+            (event.end - timedelta(microseconds=1)).date()
+            if event.end > event.start
+            else event.start.date()
+        )
         if event.start.date() <= day <= last_day:
             found.append(event)
     return sorted(found, key=lambda e: (e.start, e.subject))
 
 
-def order_day_events(events: list[EventSummary], day: date, slot_minutes: int = SLOT_MINUTES) -> list[EventSummary]:
+def order_day_events(
+    events: list[EventSummary], day: date, slot_minutes: int = SLOT_MINUTES
+) -> list[EventSummary]:
     """Order a day's events the way j/k steps through them: the all-day
     ones first, then the timed ones by start time (left lane first).
 
@@ -245,7 +255,9 @@ def order_day_events(events: list[EventSummary], day: date, slot_minutes: int = 
     list of EventSummary
         The day's events in that order.
     """
-    return list_all_day_events(events, day) + [b.event for b in layout_day(events, day, slot_minutes)]
+    return list_all_day_events(events, day) + [
+        b.event for b in layout_day(events, day, slot_minutes)
+    ]
 
 
 def choose_default_top_row(body_rows: int, slot_minutes: int = SLOT_MINUTES) -> int:
@@ -269,7 +281,9 @@ def choose_default_top_row(body_rows: int, slot_minutes: int = SLOT_MINUTES) -> 
     return max(0, min(work_start, count_slots_per_day(slot_minutes) - body_rows))
 
 
-def scroll_to_show_rows(top: int, body_rows: int, first: int, end: int, slot_minutes: int = SLOT_MINUTES) -> int:
+def scroll_to_show_rows(
+    top: int, body_rows: int, first: int, end: int, slot_minutes: int = SLOT_MINUTES
+) -> int:
     """Scroll the least needed to show rows [first, end) (as much of it as
     fits, from its start).
 

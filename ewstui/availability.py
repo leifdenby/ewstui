@@ -11,6 +11,7 @@ office (Exchange's "show as"): an all-day one of those (a holiday) takes
 the whole day; Free / Working elsewhere events (a birthday, "working from
 home") don't count.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -34,14 +35,21 @@ def _floor_hour(when: datetime) -> datetime:
     return when.replace(minute=0, second=0, microsecond=0)
 
 
-def free_slots(events: list, day: date, hours: tuple[time, time] = DEFAULT_WORK_HOURS,
-               now: datetime | None = None) -> list[tuple[datetime, datetime]]:
+def free_slots(
+    events: list,
+    day: date,
+    hours: tuple[time, time] = DEFAULT_WORK_HOURS,
+    now: datetime | None = None,
+) -> list[tuple[datetime, datetime]]:
     """The free whole-hour stretches of `day` within `hours`."""
     start = datetime.combine(day, hours[0])
     end = datetime.combine(day, hours[1])
     if now is not None and now > start:
         start = now
-    day_start, day_end = datetime.combine(day, time.min), datetime.combine(day, time.min) + timedelta(days=1)
+    day_start, day_end = (
+        datetime.combine(day, time.min),
+        datetime.combine(day, time.min) + timedelta(days=1),
+    )
     if any(e.is_all_day and blocks(e) and e.start < day_end and e.end > day_start for e in events):
         return []  # a holiday / out of office all day
     busy = sorted(
@@ -69,7 +77,9 @@ def zone_name(when: datetime) -> str:
     return when.astimezone().tzname() or ""
 
 
-def availability_text(slots_by_day: dict[date, list[tuple[datetime, datetime]]], tz_name: str | None = None) -> str:
+def availability_text(
+    slots_by_day: dict[date, list[tuple[datetime, datetime]]], tz_name: str | None = None
+) -> str:
     """The text to paste: one line per free stretch, day by day. The time
     zone (`tz_name`, else the local one on each slot's own date) goes in
     the heading, or on every line if the slots straddle the switch between
@@ -80,7 +90,8 @@ def availability_text(slots_by_day: dict[date, list[tuple[datetime, datetime]]],
     zones = [tz_name if tz_name is not None else zone_name(s) for _, s, _ in slots]
     one_zone = len(set(zones)) == 1
     lines = [
-        f"- {day:%A} {ordinal(day.day)} {day:%b}, {s:%H%M}-{f:%H%M}" + ("" if one_zone or not zone else f" ({zone})")
+        f"- {day:%A} {ordinal(day.day)} {day:%b}, {s:%H%M}-{f:%H%M}"
+        + ("" if one_zone or not zone else f" ({zone})")
         for (day, s, f), zone in zip(slots, zones)
     ]
     heading = "I am currently available these times"
@@ -89,8 +100,14 @@ def availability_text(slots_by_day: dict[date, list[tuple[datetime, datetime]]],
     return "\n".join([heading + ":", *lines]) + "\n"
 
 
-def availability_on(events: list, days: list[date], hours: tuple[time, time] = DEFAULT_WORK_HOURS,
-                    now: datetime | None = None, workdays_only: bool = True, tz_name: str | None = None) -> str:
+def availability_on(
+    events: list,
+    days: list[date],
+    hours: tuple[time, time] = DEFAULT_WORK_HOURS,
+    now: datetime | None = None,
+    workdays_only: bool = True,
+    tz_name: str | None = None,
+) -> str:
     """The text for these days (working days only, by default; past days
     and days with nothing free left out)."""
     now = now or datetime.now()
@@ -103,8 +120,15 @@ def availability_on(events: list, days: list[date], hours: tuple[time, time] = D
     return availability_text(slots, tz_name)
 
 
-def availability(events: list, first: date, last: date, hours: tuple[time, time] = DEFAULT_WORK_HOURS,
-                 now: datetime | None = None, workdays_only: bool = True, tz_name: str | None = None) -> str:
+def availability(
+    events: list,
+    first: date,
+    last: date,
+    hours: tuple[time, time] = DEFAULT_WORK_HOURS,
+    now: datetime | None = None,
+    workdays_only: bool = True,
+    tz_name: str | None = None,
+) -> str:
     """The text for the days first..last."""
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     return availability_on(events, days, hours, now, workdays_only, tz_name)

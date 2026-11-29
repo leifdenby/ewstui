@@ -8,6 +8,7 @@ FOLDER and every non-empty folder under it are timed, one line each, as
 they finish. Only reads; nothing is exported. --new-only skips the old
 scan (which can take minutes per folder on old folders).
 """
+
 from __future__ import annotations
 
 import sys
@@ -100,7 +101,11 @@ def main(argv: list[str]) -> int:
         print(f"total: new {total_new:.1f} s")
         return 0
     print(f"total: old {total_old:.1f} s, new {total_new:.1f} s")
-    print("both lookups found the same replies" if agreed else "the lookups DISAGREE (see MISMATCH lines)")
+    print(
+        "both lookups found the same replies"
+        if agreed
+        else "the lookups DISAGREE (see MISMATCH lines)"
+    )
     return 0 if agreed else 1
 
 

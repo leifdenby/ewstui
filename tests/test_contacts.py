@@ -1,6 +1,7 @@
 """Your own address book (contacts.toml): synced from folders of person
 notes, searched by the To / Cc lookup (Tab) along with the directory, and
 `ewstui contacts sync` / `find`."""
+
 from __future__ import annotations
 
 import json
@@ -9,13 +10,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from textual.widgets import Static
+
 from ewstui import contacts
 from ewstui.__main__ import main
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
 from ewstui.screens import ComposeScreen, PickPersonScreen, RecipientsArea
-from textual.widgets import Static
 
 ROMICK = """\
 # Chris Romick
@@ -115,7 +117,9 @@ def test_find_contacts_parts_of_words_case_and_accents():
         contacts.Contact("Chris Romick", "chris.romick@knmi.nl", org="KNMI"),
     ]
     assert contacts.find_contacts(book, "KÖRN") == [("Heiner Körnich", "heiner.kornich@smhi.se")]
-    assert contacts.find_contacts(book, "kornich hei") == [("Heiner Körnich", "heiner.kornich@smhi.se")]
+    assert contacts.find_contacts(book, "kornich hei") == [
+        ("Heiner Körnich", "heiner.kornich@smhi.se")
+    ]
     assert contacts.find_contacts(book, "knmi") == [("Chris Romick", "chris.romick@knmi.nl")]
     assert contacts.find_contacts(book, "nobody") == []
     assert contacts.find_contacts(book, "  ") == []
@@ -134,13 +138,18 @@ def test_sync_keeps_your_entries_and_comments(tmp_path):
     make_older(path)
     result = contacts.sync_contacts_from_notes(path, [folder])
     assert not result.skipped
-    assert result.notes == 4 and result.contacts == 4  # Jeanette twice, Swapan none, emails/ ignored
+    assert (
+        result.notes == 4 and result.contacts == 4
+    )  # Jeanette twice, Swapan none, emails/ ignored
     text = path.read_text(encoding="utf-8")
     assert "# my address book" in text and "# Eumetcal" in text
     book = contacts.load_contacts(path)
     assert book[0] == contacts.Contact("Heleen ter Pelkwijk", "heleen@knmi.nl")
     assert {c.email for c in book[1:]} == {
-        "chris.romick@knmi.nl", "jeanette.onvlee@gmail.com", "jeanette.onvlee@knmi.nl", "heiner.kornich@smhi.se",
+        "chris.romick@knmi.nl",
+        "jeanette.onvlee@gmail.com",
+        "jeanette.onvlee@knmi.nl",
+        "heiner.kornich@smhi.se",
     }
     assert "nobody@x.test" not in text
     assert sorted(result.added) == sorted(c.email for c in book[1:])
@@ -305,12 +314,18 @@ async def test_tab_without_a_directory_uses_your_contacts(tmp_path):
         await pilot.press(*"onvlee", "tab")
         await settle(app, pilot)
         assert isinstance(app.screen, PickPersonScreen)  # both of Jeanette's addresses
-        assert [e for _, e in app.screen._people] == ["jeanette.onvlee@gmail.com", "jeanette.onvlee@knmi.nl"]
+        assert [e for _, e in app.screen._people] == [
+            "jeanette.onvlee@gmail.com",
+            "jeanette.onvlee@knmi.nl",
+        ]
 
 
 async def test_your_contacts_come_first_and_each_address_once(tmp_path):
     def directory(query: str) -> list[tuple[str, str]]:
-        return [("ROMICK Chris (KNMI)", "chris.romick@knmi.nl"), ("Chris Other", "chris.other@corp.example")]
+        return [
+            ("ROMICK Chris (KNMI)", "chris.romick@knmi.nl"),
+            ("Chris Other", "chris.other@corp.example"),
+        ]
 
     async with composing(tmp_path, directory) as (app, pilot, screen):
         to = screen.query_one("#compose-to", RecipientsArea)
@@ -318,5 +333,7 @@ async def test_your_contacts_come_first_and_each_address_once(tmp_path):
         await pilot.press(*"chris", "tab")
         await settle(app, pilot)
         assert isinstance(app.screen, PickPersonScreen)
-        assert app.screen._people == [("Chris Romick", "chris.romick@knmi.nl"),
-                                      ("Chris Other", "chris.other@corp.example")]
+        assert app.screen._people == [
+            ("Chris Romick", "chris.romick@knmi.nl"),
+            ("Chris Other", "chris.other@corp.example"),
+        ]

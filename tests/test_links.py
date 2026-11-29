@@ -1,4 +1,5 @@
 """U: list the links in an email, pick one, open it in the browser."""
+
 from __future__ import annotations
 
 import pytest
@@ -28,7 +29,10 @@ def test_finds_links_with_the_text_before_them():
     ("text", "url"),
     [
         ("see (https://example.org/a).", "https://example.org/a"),
-        ("wiki https://en.wikipedia.org/wiki/Foo_(bar), yes", "https://en.wikipedia.org/wiki/Foo_(bar)"),
+        (
+            "wiki https://en.wikipedia.org/wiki/Foo_(bar), yes",
+            "https://en.wikipedia.org/wiki/Foo_(bar)",
+        ),
         ("go to www.example.org/faq!", "https://www.example.org/faq"),
         ('"https://example.org/q?a=1&b=2"', "https://example.org/q?a=1&b=2"),
         ("[https://example.org/in-brackets]", "https://example.org/in-brackets"),
@@ -50,7 +54,9 @@ def test_long_context_is_shortened():
 
 def test_open_link_refuses_other_schemes(monkeypatch):
     opened = []
-    monkeypatch.setattr(links_module.webbrowser, "open_new_tab", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(
+        links_module.webbrowser, "open_new_tab", lambda url: opened.append(url) or True
+    )
     open_link("https://example.org")
     with pytest.raises(ValueError):
         open_link("file:///etc/passwd")
@@ -63,7 +69,9 @@ def test_open_link_refuses_other_schemes(monkeypatch):
 @pytest.fixture
 def opened(monkeypatch):
     urls = []
-    monkeypatch.setattr(links_module.webbrowser, "open_new_tab", lambda url: urls.append(url) or True)
+    monkeypatch.setattr(
+        links_module.webbrowser, "open_new_tab", lambda url: urls.append(url) or True
+    )
     return urls
 
 

@@ -1,5 +1,6 @@
 """c: a calendar event from the email being read (a save-the-date without
 an invite), in a panel next to the email."""
+
 from __future__ import annotations
 
 import inspect
@@ -44,7 +45,9 @@ def test_all_day_events_are_created_with_dates(monkeypatch):
     item_cls = MagicMock()
     monkeypatch.setattr(exchangelib, "CalendarItem", item_cls)
     start = datetime(2026, 10, 14)
-    CalendarClient(SimpleNamespace(calendar="cal")).create_event("Workshop", start, start + timedelta(days=2), is_all_day=True)
+    CalendarClient(SimpleNamespace(calendar="cal")).create_event(
+        "Workshop", start, start + timedelta(days=2), is_all_day=True
+    )
     kwargs = item_cls.call_args.kwargs
     assert kwargs["start"] == EWSDate(2026, 10, 14) and kwargs["end"] == EWSDate(2026, 10, 16)
     assert kwargs["is_all_day"] is True
@@ -53,6 +56,7 @@ def test_all_day_events_are_created_with_dates(monkeypatch):
 
 
 # -- in the app (demo) --------------------------------------------------------
+
 
 def make_app(tmp_path) -> EwstuiApp:
     cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt")])
@@ -79,12 +83,17 @@ async def test_panel_starts_from_the_save_the_date(tmp_path):
     workshop = date.today() + timedelta(days=18)
     async with app.run_test(size=(160, 45)) as pilot:
         panel = await open_panel(app, pilot)
-        assert app.query_one("#preview", PreviewPane).region.width > 40  # the email stays readable beside it
+        assert (
+            app.query_one("#preview", PreviewPane).region.width > 40
+        )  # the email stays readable beside it
         assert panel.query_one("#ev-subject").value == "Autumn ML workshop"
         picker = panel.query_one(DatePicker)
         assert picker.value == workshop and isinstance(app.focused, DatePicker)
         assert picker.marked == [workshop, workshop + timedelta(days=1)]
-        assert panel.query_one("#ev-start").value == "10:00" and panel.query_one("#ev-end").value == "16:00"
+        assert (
+            panel.query_one("#ev-start").value == "10:00"
+            and panel.query_one("#ev-end").value == "16:00"
+        )
         assert not panel.query_one("#ev-allday").value  # a time range was found
         assert "new event" in str(app.query_one("#statusbar").render())
 
@@ -104,7 +113,10 @@ async def test_pick_another_day_and_create(tmp_path):
         assert created.subject == "Autumn ML workshop"
         assert created.start == datetime.combine(workshop + timedelta(days=1), time(10))
         assert created.end == datetime.combine(workshop + timedelta(days=1), time(16))
-        assert "From the email “Save the date: Autumn ML workshop”" in app.calendar_client.last_created_body
+        assert (
+            "From the email “Save the date: Autumn ML workshop”"
+            in app.calendar_client.last_created_body
+        )
 
 
 async def test_typed_date_and_all_day(tmp_path):
@@ -121,7 +133,10 @@ async def test_typed_date_and_all_day(tmp_path):
         await settle(app, pilot)
         created = app.calendar_client._events[-1]
         start = datetime.combine(date.today() + timedelta(days=1), time.min)
-        assert created.is_all_day and (created.start, created.end) == (start, start + timedelta(days=2))
+        assert created.is_all_day and (created.start, created.end) == (
+            start,
+            start + timedelta(days=2),
+        )
 
 
 async def test_timed_event_over_selected_days(tmp_path):
@@ -137,8 +152,10 @@ async def test_timed_event_over_selected_days(tmp_path):
         await pilot.press("ctrl+s")
         await settle(app, pilot)
         created = app.calendar_client._events[-1]
-        assert (created.start, created.end) == (datetime.combine(workshop, time(10)),
-                                                datetime.combine(workshop + timedelta(days=2), time(16)))
+        assert (created.start, created.end) == (
+            datetime.combine(workshop, time(10)),
+            datetime.combine(workshop + timedelta(days=2), time(16)),
+        )
         body = app.calendar_client.last_created_body
         assert body.endswith("A proper invite follows later.\n")  # the whole email text
 
@@ -178,7 +195,11 @@ async def test_a_date_range_in_the_email_is_selected(tmp_path):
         await pilot.press("ctrl+s")
         await settle(mail_app, pilot)
         created = mail_app.calendar_client._events[-1]
-        assert created.is_all_day and created.start.date() == conference and created.end.date() == end + timedelta(days=1)
+        assert (
+            created.is_all_day
+            and created.start.date() == conference
+            and created.end.date() == end + timedelta(days=1)
+        )
 
 
 async def test_bad_times_keep_the_panel_open(tmp_path):
@@ -202,7 +223,9 @@ async def test_escape_closes_and_the_day_shows_your_calendar(tmp_path):
         panel.query_one("#ev-start").value = "14:00"
         panel.query_one("#ev-end").value = "15:00"
         await settle(app, pilot)
-        assert "1:1 with manager" in str(panel.query_one("#ev-day").render())  # the demo calendar today
+        assert "1:1 with manager" in str(
+            panel.query_one("#ev-day").render()
+        )  # the demo calendar today
         await pilot.press("escape")
         await pilot.pause()
         assert not app.screen.query(EventFromEmailPanel)

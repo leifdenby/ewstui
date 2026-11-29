@@ -6,6 +6,7 @@ restriction across all mail folders (what `export --thread` relies on).
 Takes the newest Inbox email that has a conversation id, then lists every
 email in that conversation, in any mail folder.
 """
+
 from __future__ import annotations
 
 import sys
@@ -33,7 +34,13 @@ def main(argv: list[str]) -> int:
     account = _connect(config_from_args(argv))
     if account is None:
         return 1
-    item = next(iter(account.inbox.all().order_by("-datetime_received").only("subject", "conversation_id")[:1]))
+    item = next(
+        iter(
+            account.inbox.all()
+            .order_by("-datetime_received")
+            .only("subject", "conversation_id")[:1]
+        )
+    )
     conversation_id = item.conversation_id.id
     print(f"conversation of {item.subject!r}: {conversation_id[:24]}...")
 
@@ -43,7 +50,9 @@ def main(argv: list[str]) -> int:
         if _is_mail_folder(f):
             folders.append(f)
             stack.extend(f.children)
-    qs = FolderCollection(account=account, folders=folders).filter(conversation_id=item.conversation_id)
+    qs = FolderCollection(account=account, folders=folders).filter(
+        conversation_id=item.conversation_id
+    )
     try:
         hits = list(qs.only("subject", "datetime_received", "parent_folder_id"))
     except Exception as e:  # noqa: BLE001 - this is what the probe is for

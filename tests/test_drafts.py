@@ -1,12 +1,12 @@
 """Going on writing a draft: Enter / o on it in Drafts opens the compose
 view; Ctrl+S sends that draft, Esc saves the changes into it."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
-
-from conftest import fake_folder
 from unittest.mock import create_autospec
 
+from conftest import fake_folder
 from exchangelib import Message
 from textual.widgets import Input, TextArea
 
@@ -22,7 +22,12 @@ from ewstui.widgets.preview import PreviewPane
 
 def make_app(tmp_path):
     mail = DemoMailClient()
-    mail._add_draft("Budget question", "Hi Finance,\n\nhalf-written", ["finance@corp.example"], ["boss@corp.example"])
+    mail._add_draft(
+        "Budget question",
+        "Hi Finance,\n\nhalf-written",
+        ["finance@corp.example"],
+        ["boss@corp.example"],
+    )
     cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt")])
     return EwstuiApp(mail, DemoCalendarClient(), cfg), mail
 
@@ -63,13 +68,18 @@ async def test_ctrl_s_sends_the_draft(tmp_path):
         draft_id = mail.list_messages("drafts")[0].id
         await pilot.press("enter")
         await settle(app, pilot)
-        app.screen.query_one("#compose-body", TextArea).insert("Could you check the numbers?\n", (2, 0))
+        app.screen.query_one("#compose-body", TextArea).insert(
+            "Could you check the numbers?\n", (2, 0)
+        )
         await pilot.press("ctrl+s")
         await settle(app, pilot)
         assert not isinstance(app.screen, ComposeScreen)
         assert draft_id not in [m.id for m in mail.list_messages("drafts")]
         assert draft_id in [m.id for m in mail.list_messages("sent")]
-    assert mail.sent[-1]["draft"] == draft_id and "Could you check the numbers?" in mail.sent[-1]["body"]
+    assert (
+        mail.sent[-1]["draft"] == draft_id
+        and "Could you check the numbers?" in mail.sent[-1]["body"]
+    )
 
 
 async def test_ctrl_q_saves_the_changes_into_the_same_draft(tmp_path):
@@ -120,6 +130,12 @@ def test_live_send_draft_updates_then_sends_the_same_item():
     folder = fake_folder(lambda id: item, id="drafts", children=[])
     client = MailClient(SimpleNamespace(msg_folder_root=folder))
     client.send_draft("drafts", "d1", ["a@x.test"], [], "Hi", "Hello")
-    assert item.subject == "Hi" and item.body == build_html_body("Hello") and item.cc_recipients is None
-    item.save.assert_called_once_with(update_fields=["to_recipients", "cc_recipients", "subject", "body"])
+    assert (
+        item.subject == "Hi"
+        and item.body == build_html_body("Hello")
+        and item.cc_recipients is None
+    )
+    item.save.assert_called_once_with(
+        update_fields=["to_recipients", "cc_recipients", "subject", "body"]
+    )
     item.send.assert_called_once_with(save_copy=True)

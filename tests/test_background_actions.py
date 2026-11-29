@@ -2,6 +2,7 @@
 at once and you can go on working while Exchange catches up. Attachments
 are listed and downloaded off the UI thread too. And the live client
 never downloads the raw message (`mime_content`) for any of this."""
+
 from __future__ import annotations
 
 import io
@@ -131,7 +132,9 @@ async def test_deleting_several_in_a_row(app, mail):
 def client(monkeypatch):
     """A MailClient over a real exchangelib Inbox (no network): records the
     fields each GetItem asks for, and what got moved where."""
-    account = SimpleNamespace(version=Version(build=EXCHANGE_2016), trash=SimpleNamespace(id="trash"))
+    account = SimpleNamespace(
+        version=Version(build=EXCHANGE_2016), trash=SimpleNamespace(id="trash")
+    )
     inbox = Inbox(root=SimpleNamespace(account=account), id="inbox", changekey="c")
     calls = SimpleNamespace(fields=[], moved=[])
 
@@ -160,12 +163,15 @@ def test_get_item_skips_the_raw_message(client):
     assert {"subject", "body", "attachments", "to_recipients"} <= set(fields)
 
 
-@pytest.mark.parametrize("call", [
-    lambda c: c.delete_message("inbox", "m1"),
-    lambda c: c.move_message("inbox", "m1", "inbox"),
-    lambda c: c.mark_read("inbox", "m1"),
-    lambda c: c.list_attachments("inbox", "m1"),
-])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: c.delete_message("inbox", "m1"),
+        lambda c: c.move_message("inbox", "m1", "inbox"),
+        lambda c: c.mark_read("inbox", "m1"),
+        lambda c: c.list_attachments("inbox", "m1"),
+    ],
+)
 def test_actions_fetch_only_what_they_need(client, call):
     try:
         call(client)
@@ -198,7 +204,9 @@ def test_save_attachment_streams_with_progress(client, monkeypatch, tmp_path):
     att = StreamedFile(name="big.bin", size=600_000)
     monkeypatch.setattr(client, "_get_item", lambda *a: SimpleNamespace(attachments=[att]))
     seen = []
-    path = client.save_attachment("inbox", "m1", "big.bin", tmp_path, progress=lambda d, t: seen.append((d, t)))
+    path = client.save_attachment(
+        "inbox", "m1", "big.bin", tmp_path, progress=lambda d, t: seen.append((d, t))
+    )
     assert path.read_bytes() == StreamedFile.DATA
     assert seen[-1] == (600_000, 600_000) and len(seen) == 3  # 256 KB chunks
 
@@ -213,7 +221,11 @@ def test_failed_download_leaves_no_partial_file(client, monkeypatch, tmp_path):
         def fp(self):
             return Broken()
 
-    monkeypatch.setattr(client, "_get_item", lambda *a: SimpleNamespace(attachments=[BrokenFile(name="a.bin", size=10)]))
+    monkeypatch.setattr(
+        client,
+        "_get_item",
+        lambda *a: SimpleNamespace(attachments=[BrokenFile(name="a.bin", size=10)]),
+    )
     with pytest.raises(ConnectionError):
         MailClient.save_attachment.__wrapped__(client, "inbox", "m1", "a.bin", tmp_path)
     assert list(tmp_path.iterdir()) == []
@@ -253,7 +265,11 @@ async def test_sending_closes_the_compose_view_at_once(tmp_path):
     from ewstui.screens import ComposeScreen
 
     mail = SlowSend()
-    app = EwstuiApp(mail, DemoCalendarClient(), config_from_args(["--demo", "--priority-file", str(tmp_path / "t.txt")]))
+    app = EwstuiApp(
+        mail,
+        DemoCalendarClient(),
+        config_from_args(["--demo", "--priority-file", str(tmp_path / "t.txt")]),
+    )
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         await write_email(app, pilot)
@@ -277,7 +293,11 @@ async def test_failed_send_reopens_the_email(tmp_path):
     mail = SlowSend()
     mail.fail = True
     mail.release.set()
-    app = EwstuiApp(mail, DemoCalendarClient(), config_from_args(["--demo", "--priority-file", str(tmp_path / "t.txt")]))
+    app = EwstuiApp(
+        mail,
+        DemoCalendarClient(),
+        config_from_args(["--demo", "--priority-file", str(tmp_path / "t.txt")]),
+    )
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         await write_email(app, pilot)
@@ -290,7 +310,11 @@ async def test_failed_send_reopens_the_email(tmp_path):
 
 async def test_quitting_while_sending_asks_first(tmp_path):
     mail = SlowSend()
-    app = EwstuiApp(mail, DemoCalendarClient(), config_from_args(["--demo", "--priority-file", str(tmp_path / "t.txt")]))
+    app = EwstuiApp(
+        mail,
+        DemoCalendarClient(),
+        config_from_args(["--demo", "--priority-file", str(tmp_path / "t.txt")]),
+    )
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         await write_email(app, pilot)

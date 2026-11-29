@@ -102,7 +102,9 @@ class PreviewPane(VerticalScroll):
         # For an invite: your calendar on the meeting's day, once looked up.
         self._invite_events: list[EventSummary] | None = None
 
-    def show_message(self, msg: MessageDetail, invite_events: list[EventSummary] | None = None) -> None:
+    def show_message(
+        self, msg: MessageDetail, invite_events: list[EventSummary] | None = None
+    ) -> None:
         self._message = msg
         self._invite_events = invite_events
         self.recipients_expanded = False  # every email starts with long To/Cc lists folded
@@ -144,7 +146,9 @@ class PreviewPane(VerticalScroll):
         """
         body = self.query_one("#preview-body", Static)
         if body in self.screen.selections:
-            self.screen.selections = {w: s for w, s in self.screen.selections.items() if w is not body}
+            self.screen.selections = {
+                w: s for w, s in self.screen.selections.items() if w is not body
+            }
         body.update(content)
 
     def _render_body(self, msg: MessageDetail, colors: dict[str, str]) -> Content:
@@ -165,8 +169,12 @@ class PreviewPane(VerticalScroll):
         """
         html = getattr(msg, "body_html", "")
         if html and not self.show_plain_text:
-            body = render_html(html, background=colors.get("background", "#000000"),
-                               link_color=colors.get("accent"), dim_color=colors.get("tux-dim"))
+            body = render_html(
+                html,
+                background=colors.get("background", "#000000"),
+                link_color=colors.get("accent"),
+                dim_color=colors.get("tux-dim"),
+            )
             if body.plain.strip():
                 return body
         # Plain text: brackets in an email are never markup.
@@ -185,9 +193,12 @@ class PreviewPane(VerticalScroll):
         text = self.screen.get_selected_text()
         if not text:
             self.app.bell()
-            self.notify("Nothing selected: drag over the text with the mouse "
-                        "(double-click: all of it), or Y for the whole email",
-                        severity="warning", timeout=3)
+            self.notify(
+                "Nothing selected: drag over the text with the mouse "
+                "(double-click: all of it), or Y for the whole email",
+                severity="warning",
+                timeout=3,
+            )
             return
         self.copy_text_to_clipboard(text)
 
@@ -198,7 +209,9 @@ class PreviewPane(VerticalScroll):
             self.app.bell()
             self.notify("No email shown", severity="warning", timeout=2)
             return
-        self.copy_text_to_clipboard(self._render_body(self._message, self.app.theme_variables).plain)
+        self.copy_text_to_clipboard(
+            self._render_body(self._message, self.app.theme_variables).plain
+        )
 
     def copy_text_to_clipboard(self, text: str) -> None:
         """Put `text` on the clipboard and say how much was copied.

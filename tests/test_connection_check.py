@@ -4,11 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 import requests
+from conftest import fake_protocol
 from exchangelib.errors import ErrorTimeoutExpired, UnauthorizedError
 
 from ewstui import __main__ as entry
 from ewstui import auth
-from conftest import fake_protocol
 
 URL = "https://mail.example.test/EWS/Exchange.asmx"
 
@@ -23,8 +23,10 @@ class FakeResponse:
 @pytest.fixture(autouse=True)
 def no_app(monkeypatch):
     """Fail loudly if a test would actually start the TUI."""
+
     def boom(self):
         raise AssertionError("TUI started despite connection failure")
+
     monkeypatch.setattr(entry.EwstuiApp, "run", boom)
 
 
@@ -51,7 +53,11 @@ def test_probe_reports_offered_auth_schemes(probe_ok, capsys):
 
 
 def test_probe_flags_oauth_only_servers(monkeypatch, capsys):
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(401, {"WWW-Authenticate": 'Bearer realm="x"'}))
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda *a, **kw: FakeResponse(401, {"WWW-Authenticate": 'Bearer realm="x"'}),
+    )
     auth.probe_endpoint(URL)
     assert "--auth oauth2" in capsys.readouterr().err
 
@@ -70,7 +76,9 @@ def test_probe_quiet_when_the_method_is_offered_or_unknown(probe_ok, capsys, aut
 
 
 def test_probe_warns_if_ntlm_not_offered(monkeypatch, capsys):
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(401, {"WWW-Authenticate": 'Basic realm="x"'}))
+    monkeypatch.setattr(
+        requests, "get", lambda *a, **kw: FakeResponse(401, {"WWW-Authenticate": 'Basic realm="x"'})
+    )
     auth.probe_endpoint(URL, auth_type="NTLM")
     err = capsys.readouterr().err
     assert "doesn't offer NTLM auth" in err and "--auth basic" in err
@@ -82,7 +90,9 @@ def test_401_for_a_method_the_server_does_not_offer_says_so():
     assert "doesn't offer Basic auth" in hint and "--auth ntlm" in hint
     assert "check the password" not in hint
     assert "check the password" in auth.explain_error(err, "basic", ["Basic", "NTLM"])
-    assert "check the password" in auth.explain_error(err, "basic", [])  # nothing advertised: unknown
+    assert "check the password" in auth.explain_error(
+        err, "basic", []
+    )  # nothing advertised: unknown
 
 
 @pytest.mark.parametrize(
@@ -96,6 +106,7 @@ def test_401_for_a_method_the_server_does_not_offer_says_so():
 def test_probe_network_failures_raise_with_hint(monkeypatch, exc, hint):
     def raise_(*a, **kw):
         raise exc
+
     monkeypatch.setattr(requests, "get", raise_)
     with pytest.raises(auth.AuthError, match=hint):
         auth.probe_endpoint(URL)
@@ -106,9 +117,11 @@ def test_probe_network_failures_raise_with_hint(monkeypatch, exc, hint):
 
 def fake_account(inbox_getter):
     """Minimal stand-in for exchangelib.Account: .protocol.TIMEOUT and .inbox."""
+
     class FakeAccount:
         protocol = SimpleNamespace(TIMEOUT=120)
         inbox = property(lambda self: inbox_getter())
+
     return FakeAccount()
 
 
@@ -168,7 +181,9 @@ def test_channel_binding_notice_only_when_ntlm_can_be_used(monkeypatch, capsys, 
     from exchangelib import NTLM, transport
 
     monkeypatch.setitem(transport.AUTH_TYPE_MAP, NTLM, transport.AUTH_TYPE_MAP[NTLM])
-    monkeypatch.setattr(auth, "_password_account", lambda cfg, auth_type: SimpleNamespace(protocol=fake_protocol()))
+    monkeypatch.setattr(
+        auth, "_password_account", lambda cfg, auth_type: SimpleNamespace(protocol=fake_protocol())
+    )
     cfg = entry.config_from_args(["--email", "me@example.test", "--auth", method, "--ntlm-no-cbt"])
     auth.get_account(cfg)
     assert ("NTLM channel binding disabled" in capsys.readouterr().err) is shown
@@ -178,7 +193,9 @@ def test_ntlm_no_cbt_flag_disables_channel_binding(monkeypatch):
     from exchangelib import NTLM, transport
 
     monkeypatch.setitem(transport.AUTH_TYPE_MAP, NTLM, transport.AUTH_TYPE_MAP[NTLM])
-    monkeypatch.setattr(auth, "_password_account", lambda cfg, auth_type: SimpleNamespace(protocol=fake_protocol()))
+    monkeypatch.setattr(
+        auth, "_password_account", lambda cfg, auth_type: SimpleNamespace(protocol=fake_protocol())
+    )
     cfg = entry.config_from_args(["--email", "me@example.test", "--auth", "ntlm", "--ntlm-no-cbt"])
     auth.get_account(cfg)
     ntlm_auth = transport.get_auth_instance(NTLM, username="u", password="p")
@@ -191,7 +208,9 @@ def test_bad_credentials_exit_with_explanation(monkeypatch, probe_ok, capsys):
 
         @property
         def inbox(self):
-            raise UnauthorizedError("Invalid credentials for https://mail.example.test/EWS/Exchange.asmx")
+            raise UnauthorizedError(
+                "Invalid credentials for https://mail.example.test/EWS/Exchange.asmx"
+            )
 
     monkeypatch.setattr(auth, "get_account", lambda cfg: RejectingAccount())
     rc, err = run_main(capsys)
@@ -204,8 +223,11 @@ def test_bad_credentials_exit_with_explanation(monkeypatch, probe_ok, capsys):
 def test_unreachable_server_exits_before_password_prompt(monkeypatch, capsys):
     def raise_(*a, **kw):
         raise requests.exceptions.ConnectionError("no route")
+
     monkeypatch.setattr(requests, "get", raise_)
-    monkeypatch.setattr(auth, "get_account", lambda cfg: pytest.fail("should not prompt for password"))
+    monkeypatch.setattr(
+        auth, "get_account", lambda cfg: pytest.fail("should not prompt for password")
+    )
     rc, err = run_main(capsys)
     assert rc == 1
     assert "Could not connect" in err
@@ -214,6 +236,7 @@ def test_unreachable_server_exits_before_password_prompt(monkeypatch, capsys):
 def test_unexpected_error_is_reported_not_raised(monkeypatch, probe_ok, capsys):
     def explode(cfg):
         raise ValueError("something odd")
+
     monkeypatch.setattr(auth, "get_account", explode)
     rc, err = run_main(capsys, "--debug")
     assert rc == 1

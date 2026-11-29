@@ -1,8 +1,7 @@
 """V in the message list: select several emails, then delete / archive /
 move / mark read / prioritise them all at once; one u undoes the batch."""
-from __future__ import annotations
 
-import pytest
+from __future__ import annotations
 
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
@@ -162,7 +161,9 @@ async def test_selection_works_in_thread_view(tmp_path):
         await pilot.pause()
         await pilot.press("t")
         await pilot.pause()
-        await pilot.press("j", "V", "j")  # m2 (newest, on top) + s1 (your sent message) in the thread
+        await pilot.press(
+            "j", "V", "j"
+        )  # m2 (newest, on top) + s1 (your sent message) in the thread
         await pilot.pause()
         assert app.query_one("#messages", MessageTable).selected_ids() == ["m2", "s1"]
         await pilot.press("A")

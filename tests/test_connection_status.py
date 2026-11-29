@@ -1,15 +1,16 @@
 """Connection indicator in the status bar, and a pool of several
 connections so one stalled request doesn't block the rest."""
+
 from __future__ import annotations
 
 import threading
 from types import SimpleNamespace
 
 import pytest
+from conftest import fake_protocol
 from exchangelib import NTLM, Configuration, Credentials
 from exchangelib.protocol import Protocol
 
-from conftest import fake_protocol
 from ewstui import connection
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
@@ -42,7 +43,9 @@ def test_monitor_states():
 def test_hooks_feed_the_monitor_and_retire_is_a_failure():
     m = ConnectionMonitor()
     sessions = iter([SimpleNamespace(usage_count=0) for _ in range(3)])
-    protocol = fake_protocol(get_session=lambda: next(sessions), create_session=lambda: SimpleNamespace(usage_count=0))
+    protocol = fake_protocol(
+        get_session=lambda: next(sessions), create_session=lambda: SimpleNamespace(usage_count=0)
+    )
     released = []
     protocol.release_session = released.append
     retired = []

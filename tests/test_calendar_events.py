@@ -2,6 +2,7 @@
 and all-day events as EWSDate, mixed in one view (which crashed sorting
 in the calendar tab: "can't compare EWSDateTime to EWSDate").
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -29,8 +30,12 @@ class FakeView:
 
 def item(item_id, subject, start, end, all_day=False) -> CalendarItem:
     ci = CalendarItem(
-        subject=subject, start=start, end=end, is_all_day=all_day,
-        location="", organizer=Mailbox(email_address="lcd@dmi.dk"),
+        subject=subject,
+        start=start,
+        end=end,
+        is_all_day=all_day,
+        location="",
+        organizer=Mailbox(email_address="lcd@dmi.dk"),
     )
     ci._id = SimpleNamespace(id=item_id, changekey="ck")
     return ci
@@ -39,11 +44,25 @@ def item(item_id, subject, start, end, all_day=False) -> CalendarItem:
 @pytest.fixture
 def client() -> CalendarClient:
     items = [
-        item("timed", "Catch-up", EWSDateTime(2026, 9, 25, 9, 30, tzinfo=UTC), EWSDateTime(2026, 9, 25, 10, 15, tzinfo=UTC)),
-        item("allday", "Attending EWGLAM", EWSDate(2026, 9, 28), EWSDate(2026, 9, 30), all_day=True),
-        item("early", "Meetup", EWSDateTime(2026, 9, 25, 7, 0, tzinfo=UTC), EWSDateTime(2026, 9, 25, 8, 0, tzinfo=UTC)),
+        item(
+            "timed",
+            "Catch-up",
+            EWSDateTime(2026, 9, 25, 9, 30, tzinfo=UTC),
+            EWSDateTime(2026, 9, 25, 10, 15, tzinfo=UTC),
+        ),
+        item(
+            "allday", "Attending EWGLAM", EWSDate(2026, 9, 28), EWSDate(2026, 9, 30), all_day=True
+        ),
+        item(
+            "early",
+            "Meetup",
+            EWSDateTime(2026, 9, 25, 7, 0, tzinfo=UTC),
+            EWSDateTime(2026, 9, 25, 8, 0, tzinfo=UTC),
+        ),
     ]
-    c = CalendarClient(SimpleNamespace(calendar=SimpleNamespace(view=lambda start, end: FakeView(items))))
+    c = CalendarClient(
+        SimpleNamespace(calendar=SimpleNamespace(view=lambda start, end: FakeView(items)))
+    )
     c.tz = COPENHAGEN
     return c
 

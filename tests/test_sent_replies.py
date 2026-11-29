@@ -1,4 +1,5 @@
 """`export --with-sent`: your replies found per conversation, not by paging through Sent Items."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -41,30 +42,72 @@ def busy_mailbox() -> DemoMailClient:
     now = datetime(2026, 11, 25, 12)
     sent = []
     for i in range(300):
-        sent.append(MessageDetail(
-            id=f"x{i}", changekey="c", subject=f"Re: thread {i % 15}", sender="you@corp.example",
-            received=now - timedelta(days=i * 365 / 300), is_read=True, has_attachments=False,
-            to=["someone@corp.example"], cc=[], body_text="", conversation_id=f"conv-{i % 15}",
-            internet_message_id=f"<x{i}@demo.corp.example>",
-        ))
+        sent.append(
+            MessageDetail(
+                id=f"x{i}",
+                changekey="c",
+                subject=f"Re: thread {i % 15}",
+                sender="you@corp.example",
+                received=now - timedelta(days=i * 365 / 300),
+                is_read=True,
+                has_attachments=False,
+                to=["someone@corp.example"],
+                cc=[],
+                body_text="",
+                conversation_id=f"conv-{i % 15}",
+                internet_message_id=f"<x{i}@demo.corp.example>",
+            )
+        )
     client._messages["sent"] = sent
     client._messages["filed"] = [
-        MessageDetail(id=f"f{c}", changekey="c", subject=f"thread {c}", sender="someone@corp.example",
-                      received=now - timedelta(days=20 * c), is_read=True, has_attachments=False,
-                      to=["you@corp.example"], cc=[], body_text="", conversation_id=f"conv-{c}",
-                      internet_message_id=f"<f{c}@demo.corp.example>")
-        for c in range(11) if c != 10  # conv-0 .. conv-9, oldest 180 days
+        MessageDetail(
+            id=f"f{c}",
+            changekey="c",
+            subject=f"thread {c}",
+            sender="someone@corp.example",
+            received=now - timedelta(days=20 * c),
+            is_read=True,
+            has_attachments=False,
+            to=["you@corp.example"],
+            cc=[],
+            body_text="",
+            conversation_id=f"conv-{c}",
+            internet_message_id=f"<f{c}@demo.corp.example>",
+        )
+        for c in range(11)
+        if c != 10  # conv-0 .. conv-9, oldest 180 days
     ]
-    client._messages["filed"].append(MessageDetail(
-        id="f-old", changekey="c", subject="thread 3 again", sender="someone@corp.example",
-        received=now - timedelta(days=200), is_read=True, has_attachments=False, to=[], cc=[], body_text="",
-        conversation_id="conv-3", internet_message_id="<f-old@demo.corp.example>",
-    ))
-    client._messages["filed"].append(MessageDetail(
-        id="f-none", changekey="c", subject="no conversation", sender="someone@corp.example",
-        received=now - timedelta(days=1), is_read=True, has_attachments=False, to=[], cc=[], body_text="",
-        internet_message_id="<f-none@demo.corp.example>",
-    ))
+    client._messages["filed"].append(
+        MessageDetail(
+            id="f-old",
+            changekey="c",
+            subject="thread 3 again",
+            sender="someone@corp.example",
+            received=now - timedelta(days=200),
+            is_read=True,
+            has_attachments=False,
+            to=[],
+            cc=[],
+            body_text="",
+            conversation_id="conv-3",
+            internet_message_id="<f-old@demo.corp.example>",
+        )
+    )
+    client._messages["filed"].append(
+        MessageDetail(
+            id="f-none",
+            changekey="c",
+            subject="no conversation",
+            sender="someone@corp.example",
+            received=now - timedelta(days=1),
+            is_read=True,
+            has_attachments=False,
+            to=[],
+            cc=[],
+            body_text="",
+            internet_message_id="<f-none@demo.corp.example>",
+        )
+    )
     return client
 
 
@@ -77,7 +120,9 @@ def test_replies_are_the_same_as_scanning_sent_items():
     # The case is a real one: Sent Items is longer than a page, the
     # lookback cuts some replies off, and other conversations are skipped.
     assert len(client._messages["sent"]) > export.PAGE
-    assert 0 < len(new) < sum(1 for m in client._messages["sent"] if int(m.conversation_id[5:]) < 10)
+    assert (
+        0 < len(new) < sum(1 for m in client._messages["sent"] if int(m.conversation_id[5:]) < 10)
+    )
 
 
 def test_replies_are_the_same_for_the_plain_demo_folders():
@@ -122,15 +167,27 @@ def live_sent_folder(items, requests):
             requests.append(self.restrictions)
             return iter(items)
 
-    return SimpleNamespace(id="sent", name="Sent Items", folder_class="IPF.Note", children=[],
-                           filter=lambda *a, **k: QS([*a, *k.items()]))
+    return SimpleNamespace(
+        id="sent",
+        name="Sent Items",
+        folder_class="IPF.Note",
+        children=[],
+        filter=lambda *a, **k: QS([*a, *k.items()]),
+    )
 
 
 def live_item(iid, conversation):
     return SimpleNamespace(
-        id=iid, changekey="c", subject="Re: x", sender=None,
-        datetime_received=datetime(2026, 9, 1, tzinfo=timezone.utc), is_read=True, has_attachments=False,
-        conversation_id=SimpleNamespace(id=conversation), conversation_index=None, message_id=f"<{iid}@x>",
+        id=iid,
+        changekey="c",
+        subject="Re: x",
+        sender=None,
+        datetime_received=datetime(2026, 9, 1, tzinfo=timezone.utc),
+        is_read=True,
+        has_attachments=False,
+        conversation_id=SimpleNamespace(id=conversation),
+        conversation_index=None,
+        message_id=f"<{iid}@x>",
     )
 
 
@@ -139,13 +196,21 @@ def test_live_client_restricts_on_conversations_in_batches():
 
     requests = []
     sent = live_sent_folder([live_item("s1", "c1")], requests)
-    client = MailClient(SimpleNamespace(msg_folder_root=SimpleNamespace(id="root", children=[sent])))
+    client = MailClient(
+        SimpleNamespace(msg_folder_root=SimpleNamespace(id="root", children=[sent]))
+    )
     ids = [f"c{i}" for i in range(CONVERSATION_BATCH + 5)]
-    found = client.find_in_conversations("sent", ids + ["c1"], since=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    found = client.find_in_conversations(
+        "sent", ids + ["c1"], since=datetime(2026, 1, 1, tzinfo=timezone.utc)
+    )
 
     assert [m.id for m in found] == ["s1"]  # the same item from both requests, once
     assert len(requests) == 2
     first, since = requests[0]
-    assert isinstance(first, Q) and first.conn_type == Q.OR and len(first.children) == CONVERSATION_BATCH
+    assert (
+        isinstance(first, Q)
+        and first.conn_type == Q.OR
+        and len(first.children) == CONVERSATION_BATCH
+    )
     assert since[0] == "datetime_received__gte" and isinstance(since[1], EWSDateTime)
     assert len(requests[1][0].children) == 5

@@ -7,6 +7,7 @@ Header and status bar, after tuxedo's:
 
 Colours come from the active theme (see ewstui/theme.py).
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -65,7 +66,9 @@ class TopBar(Widget):
             left.append(f"  {self.account}", style=v["tux-dim"])
         for text, role in self.items:
             left.append("  •  ", style=v["tux-dim"])
-            left.append(text, style={"accent": v["accent"], "dim": v["tux-dim"]}.get(role, v["foreground"]))
+            left.append(
+                text, style={"accent": v["accent"], "dim": v["tux-dim"]}.get(role, v["foreground"])
+            )
         right = Text(self.now.strftime("%a %d %b %H:%M"), style=v["tux-dim"])
         return _line(left, right, self.size.width)
 
@@ -135,12 +138,17 @@ class StatusBar(Widget):
             right.append(" · ", style=v["tux-dim"])
         text, role = self.conn
         if text:
-            colour = {"ok": v["success"], "busy": v["accent"], "slow": v["warning"], "error": v["error"]}.get(
-                role, v["tux-dim"]
-            )
+            colour = {
+                "ok": v["success"],
+                "busy": v["accent"],
+                "slow": v["warning"],
+                "error": v["error"],
+            }.get(role, v["tux-dim"])
             right.append(text, style=f"bold {colour}" if role in ("slow", "error") else colour)
             right.append(" · ", style=v["tux-dim"])
         # Without a dev build's "+g<commit>.d<date>", which would crowd out the rest.
         shown_version = __version__.split("+")[0]
-        right.append(" · ".join(p for p in (self.info, f"v{shown_version}") if p) + " ", style=v["tux-dim"])
+        right.append(
+            " · ".join(p for p in (self.info, f"v{shown_version}") if p) + " ", style=v["tux-dim"]
+        )
         return _line(left, right, self.size.width)

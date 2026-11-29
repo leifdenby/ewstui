@@ -1,5 +1,6 @@
 """V in the attachments list: select several, then Enter opens them all or
 s saves them all to one folder."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,15 +26,27 @@ def home(tmp_path, monkeypatch) -> Path:
 @pytest.fixture
 def opened(monkeypatch) -> list:
     calls = []
-    monkeypatch.setattr(app_module, "open_with_default_app", lambda path: calls.append(Path(path).name))
+    monkeypatch.setattr(
+        app_module, "open_with_default_app", lambda path: calls.append(Path(path).name)
+    )
     return calls
 
 
 def make_app(tmp_path) -> EwstuiApp:
     mail = DemoMailClient()
-    mail._attachments["m1"] += [("notes.txt", "text/plain", b"notes"), ("photo.jpg", "image/jpeg", b"jpg")]
-    cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "todo.txt"),
-                            "--attachment-dir", str(tmp_path / "attachments")])
+    mail._attachments["m1"] += [
+        ("notes.txt", "text/plain", b"notes"),
+        ("photo.jpg", "image/jpeg", b"jpg"),
+    ]
+    cfg = config_from_args(
+        [
+            "--demo",
+            "--priority-file",
+            str(tmp_path / "todo.txt"),
+            "--attachment-dir",
+            str(tmp_path / "attachments"),
+        ]
+    )
     return EwstuiApp(mail, DemoCalendarClient(), cfg)
 
 
@@ -62,7 +75,11 @@ async def test_select_several_and_open_them_all(tmp_path, home, opened):
         await pilot.press("enter")
         await settle(app, pilot)
     assert opened == ["Q3-budget.xlsx", "notes.txt", "photo.jpg"]
-    assert sorted(p.name for p in (tmp_path / "attachments").iterdir()) == ["Q3-budget.xlsx", "notes.txt", "photo.jpg"]
+    assert sorted(p.name for p in (tmp_path / "attachments").iterdir()) == [
+        "Q3-budget.xlsx",
+        "notes.txt",
+        "photo.jpg",
+    ]
 
 
 async def test_select_several_and_save_them_to_one_folder(tmp_path, home, opened):
@@ -74,7 +91,10 @@ async def test_select_several_and_save_them_to_one_folder(tmp_path, home, opened
         assert isinstance(app.screen, PathPickerScreen)
         await pilot.press(*"invoi", "enter")
         await settle(app, pilot)
-    assert sorted(p.name for p in (home / "Documents" / "Invoices").iterdir()) == ["notes.txt", "photo.jpg"]
+    assert sorted(p.name for p in (home / "Documents" / "Invoices").iterdir()) == [
+        "notes.txt",
+        "photo.jpg",
+    ]
     assert opened == []  # saved, not opened
 
 

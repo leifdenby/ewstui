@@ -30,7 +30,7 @@ MAIL_KEYS = [
     ("Space", "toggle read / unread"),
     ("t", "thread view on / off"),
     ("{ / }", "previous / next date group (Today, Yesterday, ...)"),
-    ("v","attachments: save + open"),
+    ("v", "attachments: save + open"),
     ("U", "open a link from the email in the browser"),
     ("e", "all To / Cc recipients (e again folds)"),
     ("i", "answer an invite / remove a cancelled meeting"),

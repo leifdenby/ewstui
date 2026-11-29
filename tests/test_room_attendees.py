@@ -1,6 +1,7 @@
 """Room finder: attendees added with Enter (`a` to get there) appear as
 rows under the rooms with their day's free/busy, the status line says
 who's busy for the cell under the cursor, and they're invited with the room."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -37,9 +38,15 @@ class FakePeople:
         out = []
         for e in emails:
             if e.startswith("typo"):
-                out.append(RoomAvailability(Room(e, e), free=False, error="ErrorMailRecipientNotFound"))
+                out.append(
+                    RoomAvailability(Room(e, e), free=False, error="ErrorMailRecipientNotFound")
+                )
             elif e.startswith("boss"):
-                out.append(RoomAvailability(Room(e, e), free=False, busy=[BusySlot(at(10), at(11), "Busy", "Board")]))
+                out.append(
+                    RoomAvailability(
+                        Room(e, e), free=False, busy=[BusySlot(at(10), at(11), "Busy", "Board")]
+                    )
+                )
             else:
                 out.append(RoomAvailability(Room(e, e), free=True))
         return out
@@ -86,15 +93,26 @@ async def test_attendees_become_rows_with_their_free_busy(tmp_path):
         await add(app, pilot, "boss@corp.example,typo@corp.example")
         await add(app, pilot, "ann@corp.example")
         assert screen.attendees == ["boss@corp.example", "typo@corp.example", "ann@corp.example"]
-        assert names(screen) == ["Attendees", "👤 boss@corp.example", "👤 typo@corp.example", "👤 ann@corp.example",
-                                 "Rooms", "Havgus"]
+        assert names(screen) == [
+            "Attendees",
+            "👤 boss@corp.example",
+            "👤 typo@corp.example",
+            "👤 ann@corp.example",
+            "Rooms",
+            "Havgus",
+        ]
         grid = screen.query_one(RoomGrid)
         assert grid.fixed_rows == 5  # attendees stay in view while the rooms scroll
         assert people.calls[0][1:] == (at(0), at(0) + timedelta(days=1))  # the whole shown day
 
         ten = 1 + 4  # 08:00 + 4 half hours
         boss, typo, ann = row(screen, 1), row(screen, 2), row(screen, 3)
-        assert boss[ten] is BUSY and boss[ten + 2] is FREE and typo[ten] is UNKNOWN and ann[ten] is FREE
+        assert (
+            boss[ten] is BUSY
+            and boss[ten + 2] is FREE
+            and typo[ten] is UNKNOWN
+            and ann[ten] is FREE
+        )
 
         grid.move_cursor(row=5, column=ten)
         await pilot.pause()
@@ -118,8 +136,14 @@ async def test_attendees_become_rows_with_their_free_busy(tmp_path):
         grid.move_cursor(row=4, column=ten + 2)
         await pilot.press("enter")
         await pilot.pause()
-    assert results == [{"rooms": [ROOM], "start": at(11), "end": at(12),
-                        "attendees": ["boss@corp.example", "typo@corp.example"]}]
+    assert results == [
+        {
+            "rooms": [ROOM],
+            "start": at(11),
+            "end": at(12),
+            "attendees": ["boss@corp.example", "typo@corp.example"],
+        }
+    ]
 
 
 async def test_pinned_rows_have_no_highlight(tmp_path):
@@ -155,7 +179,13 @@ async def test_typing_into_the_new_row(tmp_path):
         await add(app, pilot, "ann@corp.example")
         await add(app, pilot, "bob@corp.example")
         assert screen.attendees == ["ann@corp.example", "bob@corp.example"]
-        assert names(screen) == ["Attendees", "👤 ann@corp.example", "👤 bob@corp.example", "Rooms", "Havgus"]
+        assert names(screen) == [
+            "Attendees",
+            "👤 ann@corp.example",
+            "👤 bob@corp.example",
+            "Rooms",
+            "Havgus",
+        ]
 
         await pilot.press("a", "enter")  # nothing typed: nothing added
         await settle(app, pilot)
@@ -179,7 +209,11 @@ async def test_with_many_rooms_the_attendees_are_on_screen(tmp_path):
         lines = [grid.render_line(y).text.strip() for y in range(grid.size.height)]
         assert grid.scroll_y > 0 and any(line.startswith("Room 39") for line in lines)
         assert [line.split("  ")[0] for line in lines[1:5]] == [
-            "Attendees", "👤 ann@corp.example", "👤 bob@corp.example", "Rooms"]  # pinned above the scrolled rooms
+            "Attendees",
+            "👤 ann@corp.example",
+            "👤 bob@corp.example",
+            "Rooms",
+        ]  # pinned above the scrolled rooms
 
 
 async def test_attendees_show_as_checking_until_looked_up_and_again_per_day(tmp_path):
@@ -222,7 +256,9 @@ async def test_attendees_from_the_room_finder_are_invited(tmp_path):
         await settle(app, pilot)
         form = app.screen
         assert isinstance(form, NewEventScreen) and form.attendees == ["boss@corp.example"]
-        assert "✗ boss@corp.example  busy 14:00–14:30" in str(form.query_one("#event-attendee-list").render())
+        assert "✗ boss@corp.example  busy 14:00–14:30" in str(
+            form.query_one("#event-attendee-list").render()
+        )
         form.query_one("#event-subject", Input).value = "Planning"
         await pilot.press("ctrl+s")
         await settle(app, pilot)

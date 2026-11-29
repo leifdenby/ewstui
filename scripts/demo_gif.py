@@ -7,6 +7,7 @@ screenshot each step of a storyboard, then turn the screenshots into a GIF.
 Needs rsvg-convert (librsvg) and ffmpeg on PATH. Uses a throwaway config dir
 and priority file, so your real ~/.config/ewstui and todo.txt are untouched.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -24,7 +25,9 @@ REPO = Path(__file__).resolve().parent.parent
 # fresh dir each run, so nothing from a previous recording leaks in.
 (REPO / "build").mkdir(exist_ok=True)
 WORK = Path(tempfile.mkdtemp(prefix="demo-gif-", dir=REPO / "build"))
-os.environ["XDG_CONFIG_HOME"] = str(WORK / "config")  # before importing ewstui: never read the real config
+os.environ["XDG_CONFIG_HOME"] = str(
+    WORK / "config"
+)  # before importing ewstui: never read the real config
 
 from ewstui import app as app_module  # noqa: E402
 from ewstui.app import EwstuiApp  # noqa: E402
@@ -76,7 +79,9 @@ class Recorder:
 
 async def storyboard(theme_switch: bool = True) -> list[tuple[Path, float]]:
     app_module.PREFETCH_DELAY = 0.05
-    cfg = config_from_args(["--demo", "--priority-file", str(WORK / "todo.txt"), "--layout", "stacked"])
+    cfg = config_from_args(
+        ["--demo", "--priority-file", str(WORK / "todo.txt"), "--layout", "stacked"]
+    )
     cfg.rooms = list(DEMO_ROOMS)
     app = EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
     async with app.run_test(size=SIZE) as pilot:
@@ -94,7 +99,9 @@ async def storyboard(theme_switch: bool = True) -> list[tuple[Path, float]]:
         await r.keys("escape", "h")
 
         await r.keys("t")
-        await r.shot("t: threads — conversations as trees, newest reply on top, incl. your sent replies", 2.8)
+        await r.shot(
+            "t: threads — conversations as trees, newest reply on top, incl. your sent replies", 2.8
+        )
         await r.keys("t", "g")
 
         await r.keys("m")
@@ -109,7 +116,9 @@ async def storyboard(theme_switch: bool = True) -> list[tuple[Path, float]]:
         await r.keys("g", "P", "j", "P", "j", "P")
         await r.keys("2")
         await r.keys("A", "j", "B")
-        await r.shot("2: priority list (todo.txt) — A-Z sets priorities, Enter jumps to the email", 2.8)
+        await r.shot(
+            "2: priority list (todo.txt) — A-Z sets priorities, Enter jumps to the email", 2.8
+        )
         await r.keys("1")
         await r.shot("…and the P column shows them in the mail list")
 
@@ -117,7 +126,9 @@ async def storyboard(theme_switch: bool = True) -> list[tuple[Path, float]]:
         await r.shot("3: calendar")
         await r.keys("f")
         await r.keys("l", "l", "l", "l", "v", "j", "l", "l")
-        await r.shot("f: find a free room — v selects rooms × times, Enter books them in one invite", 3.2)
+        await r.shot(
+            "f: find a free room — v selects rooms × times, Enter books them in one invite", 3.2
+        )
         await r.keys("escape", "escape", "1")
 
         await r.keys("question_mark")
@@ -138,26 +149,77 @@ def to_gif(frames: list[tuple[Path, float]], out: Path) -> None:
     pngs = []
     for svg, seconds in frames:
         png = svg.with_suffix(".png")
-        subprocess.run(["rsvg-convert", "--width", str(WIDTH_PX), "--background-color", "#1a1d23",
-                        "-o", str(png), str(svg)], check=True)
+        subprocess.run(
+            [
+                "rsvg-convert",
+                "--width",
+                str(WIDTH_PX),
+                "--background-color",
+                "#1a1d23",
+                "-o",
+                str(png),
+                str(svg),
+            ],
+            check=True,
+        )
         pngs.append((png, seconds))
     concat = WORK / "frames.txt"
     lines = [f"file '{png}'\nduration {seconds}" for png, seconds in pngs]
-    lines.append(f"file '{pngs[-1][0]}'")  # ffmpeg's concat demuxer ignores the last duration otherwise
+    lines.append(
+        f"file '{pngs[-1][0]}'"
+    )  # ffmpeg's concat demuxer ignores the last duration otherwise
     concat.write_text("\n".join(lines) + "\n")
     out.parent.mkdir(parents=True, exist_ok=True)
     palette = WORK / "palette.png"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat),
-                    "-vf", "palettegen=stats_mode=full", str(palette)], check=True)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat),
-                    "-i", str(palette), "-lavfi", "paletteuse=dither=none", "-loop", "0", str(out)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat),
+            "-vf",
+            "palettegen=stats_mode=full",
+            str(palette),
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat),
+            "-i",
+            str(palette),
+            "-lavfi",
+            "paletteuse=dither=none",
+            "-loop",
+            "0",
+            str(out),
+        ],
+        check=True,
+    )
 
 
 def main() -> None:
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "docs" / "demo.gif"
     frames = asyncio.run(storyboard())
     to_gif(frames, out)
-    print(f"{len(frames)} frames -> {out} ({out.stat().st_size / 1e6:.1f} MB); frames kept in {WORK}")
+    print(
+        f"{len(frames)} frames -> {out} ({out.stat().st_size / 1e6:.1f} MB); frames kept in {WORK}"
+    )
 
 
 if __name__ == "__main__":

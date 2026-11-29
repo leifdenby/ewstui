@@ -25,16 +25,18 @@ None of this is Exchange-Online-specific: on-prem Exchange with
 Hybrid Modern Auth speaks the same OAuth2 shape, just usually with a
 different --oauth-authority (ADFS) — see the README.
 """
+
 from __future__ import annotations
 
 import getpass
 import logging
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from exchangelib import (
-    DELEGATE,
     BASIC,
+    DELEGATE,
     NTLM,
     Account,
     Configuration,
@@ -45,6 +47,9 @@ from exchangelib.errors import UnauthorizedError
 
 from . import connection, keychain, onepassword
 from .config import AuthMethod, Config
+
+if TYPE_CHECKING:
+    import msal  # optional dependency, imported where it's used
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +76,7 @@ def _status(msg: str) -> None:
 # --------------------------------------------------------------------------
 # OAuth2 (device code flow via MSAL)
 # --------------------------------------------------------------------------
+
 
 def _oauth_authority(cfg: Config) -> str:
     if cfg.oauth_authority:
@@ -111,7 +117,7 @@ def _save_cache_if_changed(cache, cache_path: Path) -> None:
         pass
 
 
-def _msal_acquire_token(cfg: Config) -> tuple[dict, "msal.PublicClientApplication", object, Path]:
+def _msal_acquire_token(cfg: Config) -> tuple[dict, msal.PublicClientApplication, object, Path]:
     """Returns (token_dict, msal_app, cache, cache_path). Uses the silent
     (cached refresh token) path first, falls back to an interactive
     device-code flow printed to stderr.
@@ -128,7 +134,9 @@ def _msal_acquire_token(cfg: Config) -> tuple[dict, "msal.PublicClientApplicatio
         flow = app.initiate_device_flow(scopes=scopes)
         if "user_code" not in flow:
             raise AuthError(f"Failed to start device flow: {flow.get('error_description', flow)}")
-        print(flow["message"], file=sys.stderr)  # e.g. "Go to https://microsoft.com/devicelogin and enter code ABC123"
+        print(
+            flow["message"], file=sys.stderr
+        )  # e.g. "Go to https://microsoft.com/devicelogin and enter code ABC123"
         result = app.acquire_token_by_device_flow(flow)
 
     if "access_token" not in result:
@@ -149,9 +157,13 @@ def _oauth2_account(cfg: Config) -> Account:
         # fresh one. We go back through MSAL's silent (refresh-token)
         # path rather than re-prompting the user interactively.
         accounts = app.get_accounts()
-        result = app.acquire_token_silent(DEFAULT_OAUTH_SCOPE, account=accounts[0]) if accounts else None
+        result = (
+            app.acquire_token_silent(DEFAULT_OAUTH_SCOPE, account=accounts[0]) if accounts else None
+        )
         if not result or "access_token" not in result:
-            raise AuthError("OAuth2 token expired and silent refresh failed; restart ewstui to re-authenticate")
+            raise AuthError(
+                "OAuth2 token expired and silent refresh failed; restart ewstui to re-authenticate"
+            )
         _save_cache_if_changed(cache, cache_path)
         return result
 
@@ -162,7 +174,9 @@ def _oauth2_account(cfg: Config) -> Account:
         access_token=token,
     )
     # exchangelib calls this when a request comes back as expired/unauthorized
-    credentials.on_token_auto_refreshed = lambda new_token: credentials.__setattr__("access_token", new_token)
+    credentials.on_token_auto_refreshed = lambda new_token: credentials.__setattr__(
+        "access_token", new_token
+    )
 
     config_kwargs = {}
     if cfg.ews_url:
@@ -183,6 +197,7 @@ def _oauth2_account(cfg: Config) -> Account:
 # --------------------------------------------------------------------------
 # NTLM / Basic (password passthrough, no disk state)
 # --------------------------------------------------------------------------
+
 
 def login_username(cfg: Config, auth_type: str | None = None) -> str:
     """The username actually sent for ntlm/basic (and used as the
@@ -210,7 +225,9 @@ def _resolve_password(cfg: Config, username: str) -> str:
         if password is not None:
             cfg.password_source = "1password"
             return password
-        _status("Couldn't read it from 1Password (is `op` installed and signed in?); see the log for details")
+        _status(
+            "Couldn't read it from 1Password (is `op` installed and signed in?); see the log for details"
+        )
     if cfg.use_keychain and keychain.available():
         _status("Looking up password in the macOS Keychain (Touch ID) ...")
         password = keychain.get_password(username, cfg.ews_url)
@@ -257,6 +274,7 @@ def _password_account(cfg: Config, auth_type: str) -> Account:
 # Kerberos (GSSAPI, uses your existing ticket cache)
 # --------------------------------------------------------------------------
 
+
 def _kerberos_account(cfg: Config) -> Account:
     if not cfg.email:
         raise AuthUnavailable("--email is required")
@@ -292,6 +310,7 @@ def _kerberos_account(cfg: Config) -> Account:
 # Entry point
 # --------------------------------------------------------------------------
 
+
 def get_account(cfg: Config) -> Account:
     """Log in with the configured method; the returned account's
     connections use TCP keepalive and are refreshed after idle periods
@@ -312,8 +331,13 @@ def _get_account(cfg: Config) -> Account:
         import requests_ntlm
         from exchangelib import transport
 
-        transport.AUTH_TYPE_MAP[NTLM] = functools.partial(requests_ntlm.HttpNtlmAuth, send_cbt=False)
-        if cfg.auth_method in (AuthMethod.NTLM, AuthMethod.AUTO):  # irrelevant (and confusing) otherwise
+        transport.AUTH_TYPE_MAP[NTLM] = functools.partial(
+            requests_ntlm.HttpNtlmAuth, send_cbt=False
+        )
+        if cfg.auth_method in (
+            AuthMethod.NTLM,
+            AuthMethod.AUTO,
+        ):  # irrelevant (and confusing) otherwise
             _status("NTLM channel binding disabled (--ntlm-no-cbt)")
 
     method = cfg.auth_method
@@ -372,7 +396,11 @@ def not_offered(auth_type: str | None, offered: list[str] | None) -> bool:
 
 
 def _not_offered_hint(auth_type: str, offered: list[str]) -> str:
-    other = "--auth ntlm --username 'DOMAIN\\user' (or --domain DOMAIN)" if auth_type == BASIC else "--auth basic"
+    other = (
+        "--auth ntlm --username 'DOMAIN\\user' (or --domain DOMAIN)"
+        if auth_type == BASIC
+        else "--auth basic"
+    )
     return (
         f"The server at this address doesn't offer {'Basic' if auth_type == BASIC else auth_type} auth (it offers {', '.join(offered)}), "
         "so the password wasn't really checked.\n"
@@ -411,11 +439,15 @@ def probe_endpoint(url: str, verify_ssl: bool = True, auth_type: str | None = No
 
     offered = r.headers.get("WWW-Authenticate", "")
     schemes = sorted({part.strip().split(" ")[0] for part in offered.split(",") if part.strip()})
-    _status(f"  HTTP {r.status_code}; server offers auth: {', '.join(schemes) or '(none advertised)'}")
+    _status(
+        f"  HTTP {r.status_code}; server offers auth: {', '.join(schemes) or '(none advertised)'}"
+    )
     if r.is_redirect:
         _status(f"  Redirects to {r.headers.get('Location')} — the EWS URL may be wrong.")
     if schemes and schemes == ["Bearer"]:
-        _status("  Note: server only offers Bearer (OAuth2); NTLM/Basic won't work — use --auth oauth2.")
+        _status(
+            "  Note: server only offers Bearer (OAuth2); NTLM/Basic won't work — use --auth oauth2."
+        )
     elif not_offered(auth_type, schemes):
         _status(f"  Note: {_not_offered_hint(auth_type, schemes)}")
     return schemes
@@ -429,7 +461,9 @@ _HANG_HINT = (
 )
 
 
-def verify_account(account: Account, timeout: int = VERIFY_TIMEOUT, offered: list[str] | None = None) -> None:
+def verify_account(
+    account: Account, timeout: int = VERIFY_TIMEOUT, offered: list[str] | None = None
+) -> None:
     """One real authenticated EWS call (fetch the Inbox folder). Raises
     AuthError with a human-readable explanation on failure, including
     when the server doesn't answer within `timeout` seconds.
@@ -454,7 +488,9 @@ def verify_account(account: Account, timeout: int = VERIFY_TIMEOUT, offered: lis
         protocol.TIMEOUT = saved_timeout
 
 
-def explain_error(e: Exception, auth_type: str | None = None, offered: list[str] | None = None) -> str:
+def explain_error(
+    e: Exception, auth_type: str | None = None, offered: list[str] | None = None
+) -> str:
     """A plain-language explanation of a failed login. `offered`: the
     auth schemes the probe saw (see probe_endpoint)."""
     import requests
@@ -473,7 +509,9 @@ def explain_error(e: Exception, auth_type: str | None = None, offered: list[str]
             "over HTTPS). Gateways such as F5 that stall on NTLM logins usually accept it"
         ]
         if auth_type == NTLM:
-            tips.append("--ntlm-no-cbt (NTLM behind a TLS-terminating proxy often hangs on channel binding)")
+            tips.append(
+                "--ntlm-no-cbt (NTLM behind a TLS-terminating proxy often hangs on channel binding)"
+            )
         return (
             f"{msg}\n"
             "  The server accepted the connection but never answered the login. Things to try:\n"
@@ -483,7 +521,9 @@ def explain_error(e: Exception, auth_type: str | None = None, offered: list[str]
     if isinstance(e, UnauthorizedError) and not_offered(auth_type, offered):
         return f"{msg}\n  {_not_offered_hint(auth_type, offered)}"
     if isinstance(e, UnauthorizedError):
-        other = {NTLM: "--auth basic", BASIC: "--auth ntlm"}.get(auth_type, "--auth ntlm or --auth basic")
+        other = {NTLM: "--auth basic", BASIC: "--auth ntlm"}.get(
+            auth_type, "--auth ntlm or --auth basic"
+        )
         return (
             f"{msg}\n"
             f"  The server rejected the credentials (HTTP 401{f', {auth_type} auth' if auth_type else ''}). "

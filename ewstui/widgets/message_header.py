@@ -6,6 +6,7 @@ A long To or Cc list is folded onto one line: the names that fit, then
 "+37 more". `e` (or a click on it) unfolds every list to one person per
 line with their address.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -42,32 +43,51 @@ def _label(text: str, c: dict[str, str]) -> Content:
 
 
 def _person(address: str, names: dict[str, str], c: dict[str, str]) -> Content:
-    """"Jane Doe <jane@corp>" with the name bold and the address dim, or
+    """ "Jane Doe <jane@corp>" with the name bold and the address dim, or
     just the address when there's no name."""
     name = names.get(address)
     if not name:
         return Content.from_markup(f"[b {c['foreground']}]$a[/]", a=address)
-    return Content.from_markup(f"[b {c['foreground']}]$n[/] [{c['tux-dim']}]<$a>[/]", n=name, a=address)
+    return Content.from_markup(
+        f"[b {c['foreground']}]$n[/] [{c['tux-dim']}]<$a>[/]", n=name, a=address
+    )
 
 
-def _recipients(label: str, addresses: list[str], names: dict[str, str], width: int, expanded: bool,
-                c: dict[str, str]) -> list[Content]:
+def _recipients(
+    label: str,
+    addresses: list[str],
+    names: dict[str, str],
+    width: int,
+    expanded: bool,
+    c: dict[str, str],
+) -> list[Content]:
     if not addresses:
         return []
     if expanded or len(addresses) == 1:
         indent = Content(" " * LABEL_WIDTH)
-        lines = [(_label(label, c) if i == 0 else indent) + _person(a, names, c) for i, a in enumerate(addresses)]
+        lines = [
+            (_label(label, c) if i == 0 else indent) + _person(a, names, c)
+            for i, a in enumerate(addresses)
+        ]
         if len(addresses) > 1:
-            lines[0] = lines[0] + Content.from_markup(f"  [{c['tux-dim']}]$n people[/]", n=len(addresses))
+            lines[0] = lines[0] + Content.from_markup(
+                f"  [{c['tux-dim']}]$n people[/]", n=len(addresses)
+            )
         return lines
     shown, hidden = fold(addresses, names, max(20, width - LABEL_WIDTH))
-    line = _label(label, c) + Content.from_markup(f"[{c['foreground']}]$names[/]", names=", ".join(shown))
+    line = _label(label, c) + Content.from_markup(
+        f"[{c['foreground']}]$names[/]", names=", ".join(shown)
+    )
     if hidden:
-        line = line + Content.from_markup(f"  [@click=app.toggle_recipients]+$n more[/][{c['tux-dim']}] · e[/]", n=hidden)
+        line = line + Content.from_markup(
+            f"  [@click=app.toggle_recipients]+$n more[/][{c['tux-dim']}] · e[/]", n=hidden
+        )
     return [line]
 
 
-def render_header(msg, width: int, expanded: bool = False, colors: dict[str, str] | None = None) -> Content:
+def render_header(
+    msg, width: int, expanded: bool = False, colors: dict[str, str] | None = None
+) -> Content:
     """Subject, From, To, Cc, Date (and an attachments note), then a rule
     the width of the pane."""
     c = {**DEFAULT_COLORS, **(colors or {})}
@@ -81,10 +101,15 @@ def render_header(msg, width: int, expanded: bool = False, colors: dict[str, str
         Content(""),
         _label("From", c) + _person(msg.sender, names, c),
     ]
-    lines += _recipients("To", msg.to, names, width, expanded, c) or [_label("To", c) + Content.from_markup(f"[{c['tux-dim']}](none)[/]")]
+    lines += _recipients("To", msg.to, names, width, expanded, c) or [
+        _label("To", c) + Content.from_markup(f"[{c['tux-dim']}](none)[/]")
+    ]
     lines += _recipients("Cc", msg.cc, names, width, expanded, c)
     lines.append(_label("Date", c) + Content(when))
     if msg.has_attachments:
-        lines.append(Content(" " * LABEL_WIDTH) + Content.from_markup(f"[{c['tux-dim']}]has attachments · v to save / open[/]"))
+        lines.append(
+            Content(" " * LABEL_WIDTH)
+            + Content.from_markup(f"[{c['tux-dim']}]has attachments · v to save / open[/]")
+        )
     lines.append(Content.from_markup(f"[{c['tux-dim']}]$rule[/]", rule="─" * max(10, width)))
     return Content("\n").join(lines) + Content("\n\n")

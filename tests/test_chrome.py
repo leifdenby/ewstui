@@ -1,4 +1,5 @@
 """tuxedo-style chrome: themes, header (TopBar) and status bar."""
+
 from __future__ import annotations
 
 import pytest
@@ -35,7 +36,9 @@ async def test_muted_slate_is_the_default_theme(tmp_path):
         assert app.get_css_variables()["background"].lower() == "#1a1d23"
 
 
-@pytest.mark.parametrize(("name", "expected"), [("nord", "nord"), ("Muted", "muted-slate"), ("slate", "muted-slate")])
+@pytest.mark.parametrize(
+    ("name", "expected"), [("nord", "nord"), ("Muted", "muted-slate"), ("slate", "muted-slate")]
+)
 def test_theme_names_and_aliases(name, expected):
     assert config_from_args(["--demo", "--theme", name]).theme == expected
 

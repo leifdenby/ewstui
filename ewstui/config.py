@@ -2,6 +2,7 @@
 Configuration: CLI flags -> a plain Config object used by the rest
 of the app. Nothing here talks to Exchange; see auth.py for that.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -14,9 +15,9 @@ from . import config_file
 from .ask_agent import AgentSettings
 from .folder_tree import FolderPrefs
 from .log_file import LOG_FILE_ENV, build_default_log_path, resolve_log_path
-from .theme import ALIASES, DEFAULT_THEME, THEMES
 from .opener import default_attachment_dir
 from .priority_store import DEFAULT_PATH as DEFAULT_PRIORITY_PATH
+from .theme import ALIASES, DEFAULT_THEME, THEMES
 
 
 class AuthMethod(str, Enum):
@@ -39,43 +40,49 @@ DEFAULT_LAYOUT = "columns"
 class Config:
     # Identity / connection
     email: str | None = None
-    username: str | None = None           # defaults to `email` if unset
-    password: str | None = None           # only used for ntlm/basic; prefer prompting
-    use_keychain: bool = True             # read/offer to save the password in the macOS Keychain
-    forget_password: bool = False         # delete the stored Keychain password and exit
-    password_op_ref: str | None = None    # 1Password secret reference, e.g. op://Work/Exchange/password
-    password_source: str | None = None    # set at login: "env" | "1password" | "keychain" | "prompt"
-    ews_url: str | None = None            # e.g. https://mail.example.com/EWS/Exchange.asmx
+    username: str | None = None  # defaults to `email` if unset
+    password: str | None = None  # only used for ntlm/basic; prefer prompting
+    use_keychain: bool = True  # read/offer to save the password in the macOS Keychain
+    forget_password: bool = False  # delete the stored Keychain password and exit
+    password_op_ref: str | None = (
+        None  # 1Password secret reference, e.g. op://Work/Exchange/password
+    )
+    password_source: str | None = None  # set at login: "env" | "1password" | "keychain" | "prompt"
+    ews_url: str | None = None  # e.g. https://mail.example.com/EWS/Exchange.asmx
     autodiscover: bool = False
-    domain: str | None = None             # NTLM domain, e.g. "CORP"
+    domain: str | None = None  # NTLM domain, e.g. "CORP"
 
     # Auth
     auth_method: AuthMethod = AuthMethod.AUTO
     tenant_id: str | None = None
     client_id: str | None = None
-    oauth_authority: str | None = None    # override for ADFS / non-AAD OAuth2 issuers
+    oauth_authority: str | None = None  # override for ADFS / non-AAD OAuth2 issuers
     token_cache_path: Path = field(default_factory=lambda: DEFAULT_TOKEN_CACHE)
 
-    ntlm_send_cbt: bool = True            # NTLM channel binding (EPA); some TLS-terminating proxies choke on it
+    ntlm_send_cbt: bool = (
+        True  # NTLM channel binding (EPA); some TLS-terminating proxies choke on it
+    )
 
     # TLS
     verify_ssl: bool = True
 
     # UI / behavior
     page_size: int = DEFAULT_PAGE_SIZE
-    refresh_interval: float = DEFAULT_REFRESH_MINUTES  # minutes between background mail checks; 0 = off
-    layout: str = DEFAULT_LAYOUT          # "columns" or "stacked" (see LAYOUTS)
-    threads: bool = False                 # start the message list in thread view (t toggles)
-    date_groups: bool = True              # "Today", "Yesterday", ... separators in the message list
-    theme: str = DEFAULT_THEME            # "muted-slate" (tuxedo's default) or "nord"
-    demo: bool = False                   # run against fake in-memory data, no network
-    debug: bool = False                   # verbose exchangelib logging to the log file + tracebacks
+    refresh_interval: float = (
+        DEFAULT_REFRESH_MINUTES  # minutes between background mail checks; 0 = off
+    )
+    layout: str = DEFAULT_LAYOUT  # "columns" or "stacked" (see LAYOUTS)
+    threads: bool = False  # start the message list in thread view (t toggles)
+    date_groups: bool = True  # "Today", "Yesterday", ... separators in the message list
+    theme: str = DEFAULT_THEME  # "muted-slate" (tuxedo's default) or "nord"
+    demo: bool = False  # run against fake in-memory data, no network
+    debug: bool = False  # verbose exchangelib logging to the log file + tracebacks
     log_file: Path = field(default_factory=resolve_log_path)  # see log_file.py
     priority_file: Path = field(default_factory=lambda: DEFAULT_PRIORITY_PATH)
     attachment_dir: Path = field(default_factory=lambda: default_attachment_dir(None, None))
 
     # Config file profile (see config_file.py)
-    account: str | None = None            # profile in use, if any
+    account: str | None = None  # profile in use, if any
     config_path: Path | None = None
     # Explicit CLI args to save into the profile once login succeeds
     # (only when --account was given explicitly).
@@ -149,9 +156,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     conn = p.add_argument_group("connection")
     conn.add_argument("--email", help="Primary SMTP address of the mailbox, e.g. you@corp.example")
-    conn.add_argument("--ews-url", help="Explicit EWS endpoint, e.g. https://mail.corp.example/EWS/Exchange.asmx")
-    conn.add_argument("--autodiscover", action="store_true", help="Use Exchange Autodiscover instead of --ews-url")
-    conn.add_argument("--no-verify-ssl", action="store_true", help="Disable TLS certificate verification (internal CAs only, use with care)")
+    conn.add_argument(
+        "--ews-url", help="Explicit EWS endpoint, e.g. https://mail.corp.example/EWS/Exchange.asmx"
+    )
+    conn.add_argument(
+        "--autodiscover", action="store_true", help="Use Exchange Autodiscover instead of --ews-url"
+    )
+    conn.add_argument(
+        "--no-verify-ssl",
+        action="store_true",
+        help="Disable TLS certificate verification (internal CAs only, use with care)",
+    )
 
     auth = p.add_argument_group("authentication")
     auth.add_argument(
@@ -161,7 +176,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Auth method against EWS. 'auto' tries oauth2 first and falls back to ntlm if the server rejects modern auth.",
     )
     auth.add_argument("--username", help="Login username for ntlm/basic (defaults to --email)")
-    auth.add_argument("--domain", help="NTLM domain, e.g. CORP (only for --auth ntlm/auto fallback)")
+    auth.add_argument(
+        "--domain", help="NTLM domain, e.g. CORP (only for --auth ntlm/auto fallback)"
+    )
     auth.add_argument(
         "--password-op-ref",
         metavar="REF",
@@ -186,11 +203,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     auth.add_argument("--tenant-id", help="Azure AD tenant id (oauth2)")
     auth.add_argument("--client-id", help="Azure AD app registration client id (oauth2)")
-    auth.add_argument("--oauth-authority", help="Override OAuth2 authority URL (e.g. for ADFS / hybrid modern auth)")
-    auth.add_argument("--token-cache", type=Path, default=DEFAULT_TOKEN_CACHE, help="Where to persist the OAuth2 refresh token")
+    auth.add_argument(
+        "--oauth-authority",
+        help="Override OAuth2 authority URL (e.g. for ADFS / hybrid modern auth)",
+    )
+    auth.add_argument(
+        "--token-cache",
+        type=Path,
+        default=DEFAULT_TOKEN_CACHE,
+        help="Where to persist the OAuth2 refresh token",
+    )
 
     ui = p.add_argument_group("ui")
-    ui.add_argument("--page-size", type=int, default=DEFAULT_PAGE_SIZE, help="Messages fetched per page")
+    ui.add_argument(
+        "--page-size", type=int, default=DEFAULT_PAGE_SIZE, help="Messages fetched per page"
+    )
     ui.add_argument(
         "--refresh-interval",
         type=float,
@@ -204,7 +231,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=DEFAULT_THEME,
         metavar="NAME",
         help=f"Colour theme: {', '.join(THEMES)} (default {DEFAULT_THEME}; 'muted'/'slate' also work). "
-        "Save it with --account, or set theme = \"nord\" in the config file",
+        'Save it with --account, or set theme = "nord" in the config file',
     )
     ui.add_argument(
         "--threads",
@@ -226,9 +253,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=DEFAULT_LAYOUT,
         help="Mail view layout: 'columns' puts the message list and the email side by side; 'stacked' puts "
         f"the list above the email (default {DEFAULT_LAYOUT}). Save it with --account, or set layout = "
-        "\"stacked\" in the config file",
+        '"stacked" in the config file',
     )
-    ui.add_argument("--demo",action="store_true", help="Run with fake in-memory data, no network/EWS calls at all")
+    ui.add_argument(
+        "--demo",
+        action="store_true",
+        help="Run with fake in-memory data, no network/EWS calls at all",
+    )
     ui.add_argument(
         "--debug",
         action="store_true",
@@ -287,7 +318,9 @@ def config_from_args(argv: list[str] | None = None) -> Config:
         raise SystemExit(f"error: {e}") from e
     if account and not config_file.has_account(doc, account):
         if ns.account is None:
-            raise SystemExit(f"error: default_account {account!r} has no [accounts.{account}] in {config_path}")
+            raise SystemExit(
+                f"error: default_account {account!r} has no [accounts.{account}] in {config_path}"
+            )
         if not explicit:
             raise SystemExit(
                 f"error: no account {account!r} in {config_path}\n"
@@ -299,16 +332,22 @@ def config_from_args(argv: list[str] | None = None) -> Config:
         setattr(ns, key, value)
 
     if not ns.demo and not ns.email:
-        raise SystemExit("error: --email is required unless --demo is set (or set email in a config-file account)")
+        raise SystemExit(
+            "error: --email is required unless --demo is set (or set email in a config-file account)"
+        )
     try:
         auth_method = AuthMethod(ns.auth)
     except ValueError as e:
         raise SystemExit(f"error: invalid auth {ns.auth!r} (from {config_path})") from e
     theme = ALIASES.get(str(ns.theme).strip().lower())
     if theme is None:
-        raise SystemExit(f"error: unknown theme {ns.theme!r} (from {config_path}); choose {' or '.join(THEMES)}")
+        raise SystemExit(
+            f"error: unknown theme {ns.theme!r} (from {config_path}); choose {' or '.join(THEMES)}"
+        )
     if ns.layout not in LAYOUTS:  # argparse checks the CLI flag, not the config file
-        raise SystemExit(f"error: invalid layout {ns.layout!r} (from {config_path}); choose {' or '.join(LAYOUTS)}")
+        raise SystemExit(
+            f"error: invalid layout {ns.layout!r} (from {config_path}); choose {' or '.join(LAYOUTS)}"
+        )
 
     return Config(
         account=account,
@@ -322,7 +361,9 @@ def config_from_args(argv: list[str] | None = None) -> Config:
         agent=agent,
         email=ns.email,
         username=ns.username or ns.email,
-        password=os.environ.get("EWSTUI_PASSWORD"),  # never taken from argv; env var or prompted at runtime
+        password=os.environ.get(
+            "EWSTUI_PASSWORD"
+        ),  # never taken from argv; env var or prompted at runtime
         password_op_ref=ns.password_op_ref,
         use_keychain=not ns.no_keychain,
         forget_password=ns.forget_password,

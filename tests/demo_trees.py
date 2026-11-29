@@ -1,4 +1,5 @@
 """A demo mailbox with a folder tree, for the export / folders tests."""
+
 from __future__ import annotations
 
 from ewstui.demo_backend import DemoMailClient
@@ -26,16 +27,30 @@ def tree_client() -> DemoMailClient:
     client = DemoMailClient()
     inbox = {m.id: m for m in client._messages["inbox"]}
     sync = next(i for i, f in enumerate(client._folders) if f.id == "sync")
-    client._folders[sync + 1:sync + 1] = [
-        FolderSummary(id="sync-old", name="Old conflicts", total_count=1, unread_count=0, depth=1,
-                      parent_id="sync"),
+    client._folders[sync + 1 : sync + 1] = [
+        FolderSummary(
+            id="sync-old",
+            name="Old conflicts",
+            total_count=1,
+            unread_count=0,
+            depth=1,
+            parent_id="sync",
+        ),
     ]
     client._folders += [
         FolderSummary(id="collab", name="Collaborations", total_count=0, unread_count=0, depth=0),
-        FolderSummary(id="alice", name="Alice", total_count=2, unread_count=1, depth=1, parent_id="collab"),
-        FolderSummary(id="empty", name="Empty", total_count=0, unread_count=0, depth=1, parent_id="collab"),
-        FolderSummary(id="past", name="Past", total_count=0, unread_count=0, depth=1, parent_id="collab"),
-        FolderSummary(id="bob", name="Bob", total_count=1, unread_count=0, depth=2, parent_id="past"),
+        FolderSummary(
+            id="alice", name="Alice", total_count=2, unread_count=1, depth=1, parent_id="collab"
+        ),
+        FolderSummary(
+            id="empty", name="Empty", total_count=0, unread_count=0, depth=1, parent_id="collab"
+        ),
+        FolderSummary(
+            id="past", name="Past", total_count=0, unread_count=0, depth=1, parent_id="collab"
+        ),
+        FolderSummary(
+            id="bob", name="Bob", total_count=1, unread_count=0, depth=2, parent_id="past"
+        ),
     ]
     client._messages["alice"] = [inbox["m1"], inbox["m2"]]
     client._messages["bob"] = [inbox["m4"]]

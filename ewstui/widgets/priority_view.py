@@ -36,7 +36,10 @@ class PriorityView(DataTable):
         Binding("escape", "cancel_visual", "Cancel select", show=False),
         Binding("x", "toggle_complete", "Complete"),
         Binding("d", "remove_entry", "Remove"),
-        *[Binding(chr(_ASCII_A + i), f"set_priority('{chr(_ASCII_A + i)}')", show=False) for i in range(26)],
+        *[
+            Binding(chr(_ASCII_A + i), f"set_priority('{chr(_ASCII_A + i)}')", show=False)
+            for i in range(26)
+        ],
     ]
 
     class EntryOpened(Message):
@@ -110,7 +113,10 @@ class PriorityView(DataTable):
         cursor_row = self.cursor_row if self.row_count else 0
         selected = self._selected_indices()
         colours = self.app.theme_variables
-        status_style = {"overdue": colours.get("error", "red"), "soon": colours.get("warning", "yellow")}
+        status_style = {
+            "overdue": colours.get("error", "red"),
+            "soon": colours.get("warning", "yellow"),
+        }
         header_style = f"bold {colours.get('accent', '')}"
         today = date.today()
         self.clear()
@@ -120,7 +126,9 @@ class PriorityView(DataTable):
             if e.priority != group:
                 group = e.priority
                 label = f"({e.priority})" if e.priority else "(-)"
-                self.add_row(Text(label, style=header_style), "", "", "", "", "", key=f"group:{label}")
+                self.add_row(
+                    Text(label, style=header_style), "", "", "", "", "", key=f"group:{label}"
+                )
                 self._rows.append(None)
             style = status_style.get(due_status(e, today), "")
             mark = "x" if e.completed else ("*" if len(self._rows) in selected else " ")
@@ -128,7 +136,9 @@ class PriorityView(DataTable):
             if e.completed:
                 subject.append("  (done)", style="dim")
             due = Text(e.kv.get("due", ""), style=style)
-            self.add_row("", mark, due, e.creation_date or "", subject, e.kv.get("from", ""), key=e.key)
+            self.add_row(
+                "", mark, due, e.creation_date or "", subject, e.kv.get("from", ""), key=e.key
+            )
             self._rows.append(e)
         if self.row_count:
             self.move_cursor(row=self._entry_row(min(cursor_row, self.row_count - 1), 1))

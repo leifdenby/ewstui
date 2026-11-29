@@ -14,6 +14,7 @@ Configured in the config file's ``[llm-agent]`` table::
 The agent acts on the mailbox through ewstui's own command line
 (``ewstui draft`` and friends), so nothing is sent without you seeing it.
 """
+
 from __future__ import annotations
 
 import os
@@ -44,9 +45,14 @@ class NoTerminal(RuntimeError):
     """No known terminal to open a tab in, or opening it failed; `.command`
     is what to run by hand."""
 
-    def __init__(self, command: str, reason: str = "couldn't tell which terminal this is to open a new tab in"):
+    def __init__(
+        self,
+        command: str,
+        reason: str = "couldn't tell which terminal this is to open a new tab in",
+    ):
         super().__init__(reason)
         self.command = command
+
 
 # Alacritty from the macOS app bundle, when the `alacritty` command isn't on PATH.
 ALACRITTY_APP = Path("/Applications/Alacritty.app/Contents/MacOS/alacritty")
@@ -67,8 +73,10 @@ def parse_settings(table: dict) -> AgentSettings:
     """The [llm-agent] table (plain dict) as AgentSettings, checked."""
     unknown = set(table) - set(KEYS)
     if unknown:
-        raise AgentConfigError(f"Unknown setting(s) in [llm-agent]: {', '.join(sorted(unknown))}. "
-                               f"Allowed: {', '.join(KEYS)}")
+        raise AgentConfigError(
+            f"Unknown setting(s) in [llm-agent]: {', '.join(sorted(unknown))}. "
+            f"Allowed: {', '.join(KEYS)}"
+        )
     for key in KEYS:
         if key in table and not isinstance(table[key], str):
             raise AgentConfigError(f"[llm-agent] {key} must be a string")
@@ -79,23 +87,32 @@ def parse_settings(table: dict) -> AgentSettings:
         settings.email_subdir = table["email_subdir"]
     sub = PurePosixPath(settings.email_subdir.replace("\\", "/"))
     if sub.is_absolute() or settings.email_subdir.startswith("~") or ".." in sub.parts:
-        raise AgentConfigError(f"[llm-agent] email_subdir must be a folder inside workdir, not {settings.email_subdir!r}")
+        raise AgentConfigError(
+            f"[llm-agent] email_subdir must be a folder inside workdir, not {settings.email_subdir!r}"
+        )
     names = set(re.findall(r"{(\w*)}", settings.email_subdir))
     if names - set(PLACEHOLDERS):
-        raise AgentConfigError(f"[llm-agent] email_subdir: unknown placeholder(s) "
-                               f"{', '.join('{' + n + '}' for n in sorted(names - set(PLACEHOLDERS)))}; "
-                               f"use {', '.join('{' + p + '}' for p in PLACEHOLDERS)}")
+        raise AgentConfigError(
+            f"[llm-agent] email_subdir: unknown placeholder(s) "
+            f"{', '.join('{' + n + '}' for n in sorted(names - set(PLACEHOLDERS)))}; "
+            f"use {', '.join('{' + p + '}' for p in PLACEHOLDERS)}"
+        )
     if table.get("command"):
         settings.command = table["command"]
     settings.terminal = table.get("terminal", "") or ""
     return settings
 
 
-def task_folder(settings: AgentSettings, subject: str, now: datetime, account: str | None = None) -> Path:
+def task_folder(
+    settings: AgentSettings, subject: str, now: datetime, account: str | None = None
+) -> Path:
     """A new folder for this email under workdir (not created yet): a
     folder that's already there gets -2, -3, ... appended."""
     sub = settings.email_subdir.format(
-        date=now.strftime("%Y-%m-%d"), time=now.strftime("%H%M"), slug=_slug(subject), account=account or "default",
+        date=now.strftime("%Y-%m-%d"),
+        time=now.strftime("%H%M"),
+        slug=_slug(subject),
+        account=account or "default",
     )
     folder = settings.workdir / sub
     candidate, n = folder, 2
@@ -116,12 +133,17 @@ def ewstui_command(account: str | None) -> str:
     """How the agent should run ewstui: this very executable (a plain
     `ewstui` may not be on its PATH), with the account in use."""
     exe = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
-    cmd = shlex.quote(str(exe)) if exe and exe.exists() and exe.name.startswith("ewstui") \
+    cmd = (
+        shlex.quote(str(exe))
+        if exe and exe.exists() and exe.name.startswith("ewstui")
         else f"{shlex.quote(sys.executable)} -m ewstui"
+    )
     return f"{cmd} --account {shlex.quote(account)}" if account else cmd
 
 
-def build_prompt(instruction: str, email_path: Path, detail, attachments: list[Path], ewstui: str) -> str:
+def build_prompt(
+    instruction: str, email_path: Path, detail, attachments: list[Path], ewstui: str
+) -> str:
     message_id = detail.internet_message_id or "(none)"
     files = "\n".join(f"- {p}" for p in attachments) or "- (none)"
     return f"""I'm handing you an email from my Exchange mailbox to work on.
@@ -170,16 +192,22 @@ def _terminal_argv(cwd: Path, command: list[str], settings: AgentSettings, env) 
         return ["kitty", "@", "launch", "--type=tab", f"--cwd={cwd}", *command]
     if env.get("WEZTERM_PANE") and shutil.which("wezterm"):
         return ["wezterm", "cli", "spawn", "--cwd", str(cwd), "--", *command]
-    if env.get("ALACRITTY_SOCKET") or env.get("ALACRITTY_WINDOW_ID") or env.get("TERM") == "alacritty":
+    if (
+        env.get("ALACRITTY_SOCKET")
+        or env.get("ALACRITTY_WINDOW_ID")
+        or env.get("TERM") == "alacritty"
+    ):
         alacritty = find_alacritty()
         if alacritty:
             return build_alacritty_argv(alacritty, cwd, shell_line, env.get("SHELL") or "/bin/sh")
     program = env.get("TERM_PROGRAM", "")
     if program == "iTerm.app":
-        script = ('tell application "iTerm2" to tell current window\n'
-                  "  create tab with default profile\n"
-                  f"  tell current session to write text {_applescript_string(shell_line)}\n"
-                  "end tell")
+        script = (
+            'tell application "iTerm2" to tell current window\n'
+            "  create tab with default profile\n"
+            f"  tell current session to write text {_applescript_string(shell_line)}\n"
+            "end tell"
+        )
         return ["osascript", "-e", script]
     if program == "Apple_Terminal":
         script = f'tell application "Terminal"\n  activate\n  do script {_applescript_string(shell_line)}\nend tell'
@@ -230,8 +258,18 @@ def build_alacritty_argv(alacritty: str, cwd: Path, shell_line: str, shell: str)
     """
     flags = ["-l", "-i"] if Path(shell).name in LOGIN_SHELLS else []
     after = f"exec {shlex.quote(shell)}" + (" -l" if flags else "")
-    return [alacritty, "msg", "create-window", "--working-directory", str(cwd),
-            "-e", shell, *flags, "-c", f"{shell_line}; {after}"]
+    return [
+        alacritty,
+        "msg",
+        "create-window",
+        "--working-directory",
+        str(cwd),
+        "-e",
+        shell,
+        *flags,
+        "-c",
+        f"{shell_line}; {after}",
+    ]
 
 
 def _applescript_string(text: str) -> str:
@@ -251,6 +289,7 @@ class Launched:
     note : str
         Why it's a window when a tab was tried ("" otherwise).
     """
+
     argv: list[str]
     where: str = "tab"
     note: str = ""
@@ -282,7 +321,9 @@ def write_start_script(cwd: Path, command: list[str], tmp_dir: Path = Path("/tmp
     path = tmp_dir / f"ewstui-agent-{secrets.token_hex(6)}.sh"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as f:
-        f.write(f"rm -f -- {shlex.quote(str(path))}\ncd {shlex.quote(str(cwd))} && {shlex.join(command)}\n")
+        f.write(
+            f"rm -f -- {shlex.quote(str(path))}\ncd {shlex.quote(str(cwd))} && {shlex.join(command)}\n"
+        )
     return path
 
 
@@ -306,25 +347,29 @@ def build_alacritty_tab_script(typed: str) -> str:
     str
         The script, for `osascript -e`.
     """
-    return "\n".join([
-        'tell application "System Events" to tell process "Alacritty"',
-        "  set frontmost to true",
-        "  set titleBefore to name of front window",
-        '  keystroke "t" using command down',
-        "  set waited to 0",
-        "  repeat while (name of front window) is titleBefore",
-        "    if waited > 30 then error \"no new tab appeared after Cmd+T\"",
-        "    delay 0.1",
-        "    set waited to waited + 1",
-        "  end repeat",
-        "  delay 0.3",
-        f"  keystroke {_applescript_string(typed)}",
-        "  key code 36",
-        "end tell",
-    ])
+    return "\n".join(
+        [
+            'tell application "System Events" to tell process "Alacritty"',
+            "  set frontmost to true",
+            "  set titleBefore to name of front window",
+            '  keystroke "t" using command down',
+            "  set waited to 0",
+            "  repeat while (name of front window) is titleBefore",
+            '    if waited > 30 then error "no new tab appeared after Cmd+T"',
+            "    delay 0.1",
+            "    set waited to waited + 1",
+            "  end repeat",
+            "  delay 0.3",
+            f"  keystroke {_applescript_string(typed)}",
+            "  key code 36",
+            "end tell",
+        ]
+    )
 
 
-def launch_alacritty_tab(cwd: Path, command: list[str], run=subprocess.run, tmp_dir: Path = Path("/tmp")) -> str:
+def launch_alacritty_tab(
+    cwd: Path, command: list[str], run=subprocess.run, tmp_dir: Path = Path("/tmp")
+) -> str:
     """Open a new Alacritty tab (macOS) and start the agent in it.
 
     Parameters
@@ -358,8 +403,16 @@ def launch_alacritty_tab(cwd: Path, command: list[str], run=subprocess.run, tmp_
     return ""
 
 
-def launch(cwd: Path, prompt: str, settings: AgentSettings, env=None, popen=subprocess.Popen,
-           run=subprocess.run, platform: str = sys.platform, tmp_dir: Path = Path("/tmp")) -> Launched:
+def launch(
+    cwd: Path,
+    prompt: str,
+    settings: AgentSettings,
+    env=None,
+    popen=subprocess.Popen,
+    run=subprocess.run,
+    platform: str = sys.platform,
+    tmp_dir: Path = Path("/tmp"),
+) -> Launched:
     """Start the agent with `prompt` in a new tab of this terminal, in
     `cwd`. Raises NoTerminal (with the command to run by hand) if there's
     no terminal it knows, or if Alacritty refused to open a window.
@@ -390,13 +443,26 @@ def launch(cwd: Path, prompt: str, settings: AgentSettings, env=None, popen=subp
                 return Launched(["osascript"], "tab")
             note = f"couldn't open a tab ({why})"
         try:
-            result = run(argv, cwd=str(cwd), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+            result = run(
+                argv,
+                cwd=str(cwd),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
         except (OSError, subprocess.TimeoutExpired) as e:
             raise NoTerminal(manual, f"Alacritty didn't open a window: {e}") from e
         if result.returncode != 0:
             why = (result.stderr or result.stdout or "").strip() or f"exit code {result.returncode}"
             raise NoTerminal(manual, f"Alacritty didn't open a window: {why}")
         return Launched(argv, "window", note)
-    popen(argv, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-          start_new_session=True)
+    popen(
+        argv,
+        cwd=str(cwd),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     return Launched(argv)
