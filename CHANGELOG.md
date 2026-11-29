@@ -86,6 +86,7 @@ numbers [Semantic Versioning](https://semver.org/).
   event under it ends, or, on an all-day event or a day with nothing on,
   that day at 09:00 (today: the next half hour). It used to be today at
   midnight, wherever the cursor was. In the agenda and the week grid.
+  [\#28](https://github.com/leifdenby/ewstui/pull/28), @leifdenby
 - `ewstui export FOLDER` refuses a folder that holds no emails itself
   while its subfolders do, and says how many subfolders and emails there
   are (pointing to `--recursive`), instead of quietly writing an empty
