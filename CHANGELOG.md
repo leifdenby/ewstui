@@ -71,6 +71,7 @@ numbers [Semantic Versioning](https://semver.org/).
   agent in your own shell. If macOS refuses, and on Linux, it opens a
   new Alacritty window instead and says why. Alacritty is found on PATH
   or in `/Applications/Alacritty.app`.
+  [\#26](https://github.com/leifdenby/ewstui/pull/26), @leifdenby
 
 ### Changed
 
