@@ -31,6 +31,7 @@ import getpass
 import logging
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from exchangelib import (
     DELEGATE,
@@ -46,7 +47,10 @@ from exchangelib.errors import UnauthorizedError
 from . import connection, keychain, onepassword
 from .config import AuthMethod, Config
 
-log = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    import msal  # optional dependency, imported where it's used
+
+log =logging.getLogger(__name__)
 
 DEFAULT_OAUTH_SCOPE = ["https://outlook.office365.com/EWS.AccessAsUser.All"]
 

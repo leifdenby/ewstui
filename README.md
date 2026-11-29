@@ -1047,8 +1047,13 @@ to the UI code.
 
 ## Testing changes
 
-There's no formal test suite yet, but `--demo` mode plus Textual's
-`App.run_test()` (headless pilot testing) is how this was built and
-verified — see the project history for example smoke-test patterns:
-drive the app with `pilot.press("j")`, `pilot.press("enter")`, etc.,
-and assert on `app.current_folder_id` / widget row counts.
+```sh
+uv run pytest               # the tests, in tests/
+uvx pre-commit install      # once: lint (ruff) and format (ruff format) on every commit
+uvx pre-commit run --all-files
+```
+
+Both run in GitHub Actions on every pull request. Most UI tests drive
+the `--demo` app headless with Textual's `App.run_test()`:
+`pilot.press("j")`, `pilot.press("enter")`, …, then assert on the
+widgets. `ewstui --demo` is the quickest way to try a change by hand.
