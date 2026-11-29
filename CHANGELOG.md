@@ -35,6 +35,7 @@ numbers [Semantic Versioning](https://semver.org/).
   time to propose, as for an invite in the mail). `U` opens a link from
   the description, `Y` copies the description, `T` joins its Teams
   meeting and `d` deletes it.
+  [\#23](https://github.com/leifdenby/ewstui/pull/23), @leifdenby
 
 ### Fixed
 
@@ -42,6 +43,7 @@ numbers [Semantic Versioning](https://semver.org/).
   server on every step, which froze the calendar on slow servers. It
   was being drawn into the mail reading pane, which is hidden in the
   Calendar tab, so nothing was visible anyway.
+  [\#23](https://github.com/leifdenby/ewstui/pull/23), @leifdenby
 
 ### Changed
 
