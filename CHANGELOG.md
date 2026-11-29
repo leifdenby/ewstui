@@ -36,6 +36,21 @@ numbers [Semantic Versioning](https://semver.org/).
   the description, `Y` copies the description, `T` joins its Teams
   meeting and `d` deletes it.
   [\#23](https://github.com/leifdenby/ewstui/pull/23), @leifdenby
+- Calendar: a week grid, like Outlook's week view. `v` switches the
+  Calendar tab between the agenda list and the grid: a column per day
+  (Monday-Friday), half-hour rows labelled on the hour, events as blocks
+  over their rows (overlapping ones side by side, the bar on the left
+  coloured by busy / tentative / out of office / free), all-day events in
+  a strip above, and a red line at the time now. It shows 08:00-18:00
+  (more on a tall terminal); `Ctrl+u` / `Ctrl+d` or the mouse wheel
+  scroll the hours, and ↑N / ↓N in a day's header count events out of
+  view. `h` / `l` move between days, `j` / `k` between the day's events
+  (scrolling to them), `g` / `G` the first / last; Enter or `o` opens the
+  event, and `n`, `f`, `d`, `T`, `[` / `]` work as in the agenda. On a
+  narrow terminal fewer days are shown, around the cursor. With
+  `--account` the choice is remembered (`calendar_view = "week"` in the
+  profile).
+  [\#24](https://github.com/leifdenby/ewstui/pull/24), @leifdenby
 
 ### Fixed
 
