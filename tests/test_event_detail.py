@@ -71,6 +71,48 @@ def test_render_before_and_after_loading() -> None:
     assert "Attendees" not in text and "Description\n(none)" in text
 
 
+def big_meeting(n: int) -> EventDetail:
+    """A meeting with `n` attendees, the first one declined."""
+    people = [f"p{i}@corp.example" for i in range(n)]
+    return EventDetail("big", "c", "All hands", datetime(2026, 11, 27, 15), datetime(2026, 11, 27, 16), "Hall A",
+                       "ceo@corp.example", False, attendees=people,
+                       responses={address: "Accept" for address in people} | {people[0]: "Decline"},
+                       is_meeting=True)
+
+
+def test_a_long_attendee_list_is_folded() -> None:
+    text = render_event_detail(big_meeting(30), {}).plain
+    assert "Attendees (30)  29 accepted · 1 declined" in text  # the counts cover everyone
+    assert "p5@corp.example" in text and "p6@corp.example" not in text
+    assert "… 24 more · a shows all" in text
+    full = render_event_detail(big_meeting(30), {}, all_people=True).plain
+    assert "p29@corp.example" in full and "a shows fewer" in full and "more ·" not in full
+
+
+def test_a_short_list_is_never_folded() -> None:
+    text = render_event_detail(big_meeting(8), {}).plain
+    assert "p7@corp.example" in text and "more" not in text and "a shows" not in text
+
+
+async def test_a_shows_all_attendees_and_folds_them_again(tmp_path) -> None:
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(app, pilot)
+        app.push_screen(EventDetailScreen(big_meeting(30)))
+        await settle(app, pilot)
+
+        def shown() -> str:
+            return str(app.screen.query_one("#event-text").render())
+
+        assert "p29@corp.example" not in shown()
+        await pilot.press("a")
+        await pilot.pause()
+        assert "p29@corp.example" in shown()
+        await pilot.press("a")
+        await pilot.pause()
+        assert "p29@corp.example" not in shown()
+
+
 def test_render_says_t_joins_a_teams_meeting() -> None:
     assert "Teams      T joins the meeting" in render_event_detail(DemoCalendarClient().get_event("e2"), {}).plain
 

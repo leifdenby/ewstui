@@ -30,6 +30,10 @@ RESPONSES = {
     "Unknown": ("?", "no answer", "tux-dim"),
 }
 LABEL_WIDTH = 11
+# A list of attendees (or rooms) longer than this is folded to its first
+# PEOPLE_FOLDED until `a`; a little slack, so it never hides just one or two.
+FOLD_PEOPLE_ABOVE = 8
+PEOPLE_FOLDED = 6
 
 
 def format_duration(delta: timedelta) -> str:
@@ -165,7 +169,7 @@ def build_meeting_info(detail: EventDetail) -> MeetingInfo:
 
 
 def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bool = False,
-                        error: str = "") -> Text:
+                        error: str = "", all_people: bool = False) -> Text:
     """Lay out an event for the details popup.
 
     Parameters
@@ -178,6 +182,10 @@ def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bo
         True while the rest of the event is being fetched.
     error : str
         Why fetching the rest failed, if it did.
+    all_people : bool
+        Whether long attendee / room lists are shown in full; otherwise
+        a list of more than FOLD_PEOPLE_ABOVE shows its first
+        PEOPLE_FOLDED and how many more (`a` shows them all).
 
     Returns
     -------
@@ -222,13 +230,19 @@ def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bo
             return
         out.append(f"\n{title} ({len(addresses)})", style=f"bold {fg}")
         out.append(f"  {summarize_responses(addresses, detail.responses)}\n", style=dim)
-        for address in addresses:
+        foldable = len(addresses) > FOLD_PEOPLE_ABOVE
+        shown = addresses if all_people or not foldable else addresses[:PEOPLE_FOLDED]
+        for address in shown:
             mark, word, color = RESPONSES.get(detail.responses.get(address, "Unknown"), RESPONSES["Unknown"])
             out.append(f"  {mark} ", style=colors.get(color, fg))
             out.append(format_person(address, detail.names), style=fg)
             if address in detail.optional_attendees:
                 out.append("  optional", style=dim)
             out.append("\n")
+        if len(shown) < len(addresses):
+            out.append(f"  … {len(addresses) - len(shown)} more · a shows all\n", style=dim)
+        elif foldable:
+            out.append("  a shows fewer\n", style=dim)
 
     people("Attendees", detail.attendees)
     people("Rooms", detail.resources)
@@ -240,7 +254,8 @@ def render_event_detail(ev: EventSummary, colors: dict[str, str], *, loading: bo
 
 class EventDetailScreen(ModalScreen[tuple[str, EventSummary] | None]):
     """The event in a popup. j/k, Ctrl+d/u scroll; U picks a link from the
-    description to open; Y copies the description; i answers the meeting
+    description to open; Y copies the description; a shows a long
+    attendee list in full (or folds it again); i answers the meeting
     (accept / tentative / decline; the app does it and refreshes the
     popup); T and d close it to join in Teams / delete (the app does
     those: dismisses with ("teams" | "delete", the event)); Esc, q or h
@@ -268,6 +283,7 @@ class EventDetailScreen(ModalScreen[tuple[str, EventSummary] | None]):
         Binding("U", "links", "Links"),
         Binding("i", "answer", "Answer"),
         Binding("Y", "copy_description", "Copy description"),
+        Binding("a", "toggle_people", "All attendees"),
     ]
 
     DEFAULT_CSS = """
@@ -300,6 +316,7 @@ class EventDetailScreen(ModalScreen[tuple[str, EventSummary] | None]):
         self.event = event
         self._loading = not isinstance(event, EventDetail)
         self._error = ""
+        self.all_people = False  # a: long attendee lists in full
 
     def compose(self) -> ComposeResult:
         with Vertical(id="event-box"):
@@ -314,8 +331,13 @@ class EventDetailScreen(ModalScreen[tuple[str, EventSummary] | None]):
 
     def _render_event(self) -> None:
         text = render_event_detail(self.event, self.app.get_css_variables(), loading=self._loading,
-                                   error=self._error)
+                                   error=self._error, all_people=self.all_people)
         self.query_one("#event-text", Static).update(text)
+
+    def action_toggle_people(self) -> None:
+        """a: show a long attendee list in full, or fold it again."""
+        self.all_people = not self.all_people
+        self._render_event()
 
     def set_detail(self, detail: EventDetail) -> None:
         """The rest of the event is back: show it (if still open).

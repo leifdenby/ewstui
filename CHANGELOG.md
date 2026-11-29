@@ -51,6 +51,10 @@ numbers [Semantic Versioning](https://semver.org/).
   `--account` the choice is remembered (`calendar_view = "week"` in the
   profile).
   [\#24](https://github.com/leifdenby/ewstui/pull/24), @leifdenby
+- Calendar: in the event popup, a meeting with more than 8 attendees
+  lists only the first 6 and how many more (the counts of who accepted
+  or declined still cover everyone); `a` shows them all, and folds them
+  again.
 
 ### Fixed
 

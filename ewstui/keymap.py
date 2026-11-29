@@ -66,6 +66,7 @@ PREVIEW_KEYS = [
 CALENDAR_KEYS = [
     ("Enter / o", "event details: who's invited, answers, description"),
     ("  then i", "accept / tentative / decline (or change your answer)"),
+    ("  then a", "all attendees of a big meeting (folded to 6)"),
     ("n", "new event"),
     ("d", "delete event"),
     ("[ / ]", "previous / next week"),
