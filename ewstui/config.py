@@ -128,6 +128,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         epilog=build_subcommands_epilog(),
         formatter_class=argparse.RawDescriptionHelpFormatter,  # keep the epilog's one-per-line layout
     )
+    from . import __version__
+
+    p.add_argument("--version", action="version", version=f"ewstui {__version__}")
 
     prof = p.add_argument_group("config file")
     prof.add_argument(

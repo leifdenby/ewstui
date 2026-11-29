@@ -76,6 +76,9 @@ def _setup_logging(cfg: Config) -> None:
         level=logging.DEBUG if cfg.debug else logging.WARNING,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    from . import __version__
+
+    logging.getLogger("ewstui").info("ewstui %s", __version__)
 
 
 def _connect(cfg):

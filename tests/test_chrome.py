@@ -157,4 +157,14 @@ async def test_status_bar_right_side_shows_counts_and_version(tmp_path):
     app = make_app(tmp_path)
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
-        assert status(app).rstrip().endswith(f"4 messages · v{__version__}")
+        assert status(app).rstrip().endswith(f"4 messages · v{__version__.split('+')[0]}")
+
+
+async def test_a_dev_version_is_shown_without_its_commit(tmp_path, monkeypatch):
+    from ewstui.widgets import chrome
+
+    monkeypatch.setattr(chrome, "__version__", "0.2.1.dev3+g1a2b3c4.d20261129")
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        assert status(app).rstrip().endswith("4 messages · v0.2.1.dev3")

@@ -20,4 +20,11 @@ Modules:
     widgets/     Individual Textual widgets
 """
 
-__version__ = "0.1.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    # Set at build time from the git tag (hatch-vcs): "0.2.0" on a tagged
+    # release, "0.2.1.dev3+g1a2b3c4" between releases.
+    __version__ = version("ewstui")
+except PackageNotFoundError:  # running from a source tree that was never installed
+    __version__ = "0.0.0+unknown"

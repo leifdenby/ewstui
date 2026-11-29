@@ -140,5 +140,7 @@ class StatusBar(Widget):
             )
             right.append(text, style=f"bold {colour}" if role in ("slow", "error") else colour)
             right.append(" · ", style=v["tux-dim"])
-        right.append(" · ".join(p for p in (self.info, f"v{__version__}") if p) + " ", style=v["tux-dim"])
+        # Without a dev build's "+g<commit>.d<date>", which would crowd out the rest.
+        shown_version = __version__.split("+")[0]
+        right.append(" · ".join(p for p in (self.info, f"v{shown_version}") if p) + " ", style=v["tux-dim"])
         return _line(left, right, self.size.width)
