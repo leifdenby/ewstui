@@ -6,7 +6,7 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.2.0] — 2026-11-29
+## [0.2.0] — 2026-11-30
 
 Calendar events open in full (attendees, answers, description) and can be
 answered from there; a week grid next to the agenda; `C` works in
