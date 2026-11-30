@@ -100,6 +100,47 @@ async def test_ctrl_l_shows_new_mail_and_keeps_cursor(app, mail, notices):
         assert "New mail: Inbox (+1)" in notices
 
 
+async def run_action(pilot, app, action: str, message_id: str, dest_id=None) -> None:
+    app._start_single(action, message_id, dest_id=dest_id)
+    await app.workers.wait_for_complete()
+    await pilot.pause()
+    await app.workers.wait_for_complete()  # the refresh that follows
+    await pilot.pause()
+
+
+@pytest.mark.parametrize(
+    ("action", "dest_id"), [("archive", None), ("delete", None), ("move", "drafts")]
+)
+async def test_moving_an_unread_email_is_not_new_mail(app, mail, notices, action, dest_id):
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        assert not mail.get_message("inbox", "m2").is_read
+        await run_action(pilot, app, action, "m2", dest_id)
+        await refresh(pilot, app)
+        assert not any(n.startswith("New mail") for n in notices)
+
+
+async def test_undoing_a_move_of_an_unread_email_is_not_new_mail(app, mail, notices):
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await run_action(pilot, app, "archive", "m2")
+        await pilot.press("u")
+        await pilot.pause()
+        await refresh(pilot, app)
+        assert "m2" in [m.id for m in mail.list_messages("inbox")]
+        assert not any(n.startswith("New mail") for n in notices)
+
+
+async def test_real_new_mail_still_shows_next_to_own_moves(app, mail, notices):
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await run_action(pilot, app, "move", "m2", "drafts")
+        mail.deliver("new1", "Fresh news")
+        mail._messages["drafts"].append(mail._messages["inbox"].pop(0))  # unread, from elsewhere
+        await refresh(pilot, app)
+        assert "New mail: Drafts (+1)" in notices
+
+
 async def test_unread_counts_update_in_folder_pane(app, mail):
     async with app.run_test() as pilot:
         await pilot.pause()

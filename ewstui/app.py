@@ -197,6 +197,7 @@ class UndoEntry:
     subject: str
     original_folder_id: str
     moved: MovedMessage
+    was_unread: bool = False  # so putting it back isn't reported as new mail
 
 
 class EwstuiApp(App):
@@ -348,6 +349,9 @@ class EwstuiApp(App):
         self._prefetch_timer = None
         # What's on screen, so a refresh can tell what changed.
         self._folder_unread: dict[str, int] = {}
+        # Unread emails you moved (archive, delete, move, undo) into a folder
+        # that no refresh has seen yet: they aren't "New mail".
+        self._own_unread_arrivals: Counter[str] = Counter()
         self._message_snapshot: list[tuple[str, bool]] = []
         self._last_refresh_failed = False
 
@@ -590,19 +594,58 @@ class EwstuiApp(App):
             self.notify(f"Refresh failed: {error}", severity="error", timeout=10)
         self._last_refresh_failed = True
 
+    def _note_own_unread_arrival(self, folder_id: str) -> None:
+        """Record that you just moved an unread email into `folder_id`
+        (archive, delete, move or undo), so the next refresh doesn't
+        report it as new mail.
+
+        Parameters
+        ----------
+        folder_id : str
+            The folder the email landed in.
+
+        Returns
+        -------
+        None
+        """
+        self._own_unread_arrivals[folder_id] += 1
+
+    def _count_new_unread(self, folder_id: str, gain: int) -> int:
+        """How many of a folder's extra unread emails since the last
+        refresh are new mail, i.e. not ones you moved there yourself.
+        Your own arrivals are used up as a refresh sees them.
+
+        Parameters
+        ----------
+        folder_id : str
+            The folder.
+        gain : int
+            Its unread count now minus at the last refresh.
+
+        Returns
+        -------
+        int
+            The number of newly arrived unread emails (0 or more).
+        """
+        own = min(self._own_unread_arrivals[folder_id], max(gain, 0))
+        self._own_unread_arrivals[folder_id] -= own
+        if self._own_unread_arrivals[folder_id] <= 0:
+            del self._own_unread_arrivals[folder_id]
+        return gain - own
+
     def _apply_refresh(self, folder_id, folders, messages, manual: bool) -> None:
         self._last_refresh_failed = False
         if self.screen is not self.screen_stack[0]:
             return  # a modal (compose, help, ...) is open; the next refresh catches up
 
         hidden = self.query_one("#folders", FolderList).hidden_folder_ids
-        gained = [
-            (f.name, f.unread_count - self._folder_unread[f.id])
-            for f in folders
-            if f.id in self._folder_unread
-            and f.unread_count > self._folder_unread[f.id]
-            and f.id not in hidden
-        ]
+        gained = []
+        for f in folders:
+            if f.id not in self._folder_unread:
+                continue
+            n = self._count_new_unread(f.id, f.unread_count - self._folder_unread[f.id])
+            if n > 0 and f.id not in hidden:
+                gained.append((f.name, n))
         self._folder_unread = {f.id: f.unread_count for f in folders}
         if gained:
             self.notify("New mail: " + ", ".join(f"{name} (+{n})" for name, n in gained))
@@ -1049,7 +1092,10 @@ class EwstuiApp(App):
                 where = (
                     self.mail_client.find_message(detail.internet_message_id, folder_id) or where
                 )
-            return self.mail_client.archive_message(where.folder_id, where.message_id), None
+            moved = self.mail_client.archive_message(where.folder_id, where.message_id)
+            if not detail.is_read:
+                self.call_from_thread(self._note_own_unread_arrival, moved.folder_id)
+            return moved, None
         except Exception as e:  # noqa: BLE001
             log.warning("archiving an answered invite failed", exc_info=True)
             return None, e
@@ -1061,7 +1107,9 @@ class EwstuiApp(App):
             organizer = detail.meeting.organizer
             done += f" — response sent to {detail.names.get(organizer, organizer)}"
         if moved is not None:
-            self.undo_stack.append(UndoEntry("archived", detail.subject, folder_id, moved))
+            self.undo_stack.append(
+                UndoEntry("archived", detail.subject, folder_id, moved, not detail.is_read)
+            )
             self.priority_store.relocate(detail.id, moved.folder_id, moved.message_id)
             self.notify(
                 f"{done}. Email archived (u brings it back; the calendar change stays).", timeout=8
@@ -1808,20 +1856,32 @@ class EwstuiApp(App):
             self._recent_move_targets = [dest_id] + [
                 f for f in self._recent_move_targets if f != dest_id
             ][:4]
+        unread: frozenset[str] = frozenset()
         if action in self.REMOVING_ACTIONS:
             ids = {mid for mid, _, _ in items}
+            table = self.query_one("#messages", MessageTable)
+            unread = frozenset(
+                mid for mid in ids if mid in table._by_id and not table._by_id[mid].is_read
+            )
             self._pending_removal |= ids
-            self.query_one("#messages", MessageTable).remove_messages(ids)
+            table.remove_messages(ids)
             self._message_snapshot = (
                 None  # the list changed: the next refresh applies whatever it finds
             )
         self._in_flight[self.BULK_VERBS[action][0].lower()] += len(items)
         self._update_activity()
-        self._bulk_worker(action, items, top_row, dest_id, extra, single)
+        self._bulk_worker(action, items, top_row, dest_id, extra, single, unread)
 
     @work(thread=True, group="bulk")
     def _bulk_worker(
-        self, action: str, items: list, top_row: int, dest_id: str | None, extra, single: bool
+        self,
+        action: str,
+        items: list,
+        top_row: int,
+        dest_id: str | None,
+        extra,
+        single: bool,
+        unread: frozenset[str] = frozenset(),
     ) -> None:
         """One EWS call per message, off the UI thread; results applied by
         _bulk_done. A failure on one message doesn't stop the rest. One
@@ -1845,9 +1905,12 @@ class EwstuiApp(App):
                     log.warning("%s failed for one message", action, exc_info=True)
                     errors.append((message_id, e))
                     continue
+                if message_id in unread and isinstance(result, MovedMessage):
+                    # Right away, so a refresh in between doesn't call it new mail.
+                    self.call_from_thread(self._note_own_unread_arrival, result.folder_id)
                 done.append((message_id, folder_id, subject, result))
         self.call_from_thread(
-            self._bulk_done, action, items, done, errors, top_row, dest_id, extra, single
+            self._bulk_done, action, items, done, errors, top_row, dest_id, extra, single, unread
         )
 
     def _bulk_done(
@@ -1860,6 +1923,7 @@ class EwstuiApp(App):
         dest_id,
         extra,
         single: bool,
+        unread: frozenset[str] = frozenset(),
     ) -> None:
         self._in_flight[self.BULK_VERBS[action][0].lower()] -= len(items)
         self._update_activity()
@@ -1870,7 +1934,7 @@ class EwstuiApp(App):
             for message_id, folder_id, subject, moved in done:
                 if moved is None:  # permanently deleted (was in Deleted Items)
                     continue
-                undo.append(UndoEntry(verb, subject, folder_id, moved))
+                undo.append(UndoEntry(verb, subject, folder_id, moved, message_id in unread))
                 self.priority_store.relocate(message_id, moved.folder_id, moved.message_id)
             if single:
                 if undo:
@@ -1951,6 +2015,8 @@ class EwstuiApp(App):
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
                 continue
+            if entry.was_unread:
+                self.call_from_thread(self._note_own_unread_arrival, new.folder_id)
             restored.append((entry, new))
         self.call_from_thread(self._undo_batch_done, restored, errors)
 
@@ -2985,6 +3051,8 @@ class EwstuiApp(App):
         except Exception as e:  # noqa: BLE001 - e.g. already purged from Deleted Items
             self.notify(f"Undo failed: {e}", severity="error", timeout=10)
             return
+        if entry.was_unread:
+            self._note_own_unread_arrival(restored.folder_id)
         self.priority_store.relocate(
             entry.moved.message_id, restored.folder_id, restored.message_id
         )
