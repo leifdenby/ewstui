@@ -6,6 +6,12 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Archiving, deleting or moving an unread email (and undoing that) no
+  longer brings up a "New mail" notification for the folder it landed in;
+  only mail that actually arrives is announced.
+
 ## [0.2.0] — 2026-11-30
 
 Calendar events open in full (attendees, answers, description) and can be
