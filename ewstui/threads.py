@@ -57,15 +57,34 @@ INDEX_STEP = 5
 
 
 def _parent(m: MessageSummary, by_index: dict[bytes, MessageSummary]) -> MessageSummary | None:
-    """Nearest listed ancestor, by stripping 5-byte reply levels off the
-    conversation index (the direct parent may not be in this folder)."""
+    """Find the nearest listed ancestor of a message.
+
+    Strips 5-byte reply levels off the conversation index (the direct parent
+    may not be in this folder). An ancestor newer than `m` is skipped: a
+    reply can't be older than what it answers, so that one is a later
+    re-send with the same index (e.g. an updated meeting invite), and `m`
+    answered an earlier version of it.
+
+    Parameters
+    ----------
+    m : MessageSummary
+        The message to find the parent of.
+    by_index : dict of bytes to MessageSummary
+        The thread's messages by conversation index.
+
+    Returns
+    -------
+    MessageSummary or None
+        The parent, or None if no listed ancestor qualifies.
+    """
     index = m.conversation_index
     if not index:
         return None
     probe = index[:-INDEX_STEP]
     while len(probe) >= INDEX_HEADER:
-        if probe in by_index and by_index[probe] is not m:
-            return by_index[probe]
+        candidate = by_index.get(probe)
+        if candidate is not None and candidate is not m and _when(candidate) <= _when(m):
+            return candidate
         probe = probe[:-INDEX_STEP]
     return None
 
