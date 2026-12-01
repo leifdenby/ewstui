@@ -42,6 +42,25 @@ def slot_text(e, width: int) -> str:
     return text if len(text) <= width else text[: max(0, width - 1)] + "…"
 
 
+def build_week_rule(monday: date, width: int) -> str:
+    """Build the line above a week, carrying its ISO week number.
+
+    Parameters
+    ----------
+    monday : date
+        The week's Monday.
+    width : int
+        The width of the line, in characters.
+
+    Returns
+    -------
+    str
+        The line, e.g. "── w49 ─────", as written in the week grid.
+    """
+    rule = f"── w{monday.isocalendar()[1]:02d} "
+    return (rule + "─" * max(0, width - len(rule)))[:width]
+
+
 class WeekCalendar(Widget, can_focus=True):
     """With focus: a cursor day (h/l a working day, j/k a week; going past
     the weeks shown pages them); Space picks / unpicks the day, v selects
@@ -182,7 +201,9 @@ class WeekCalendar(Widget, can_focus=True):
             monday = self.first + timedelta(weeks=week)
             week_days = [monday + timedelta(days=i) for i in range(WORKDAYS)]
             lines.append(
-                Content.from_markup(f"[{dim}]$r[/]", r="─" * (col * WORKDAYS + WORKDAYS - 1))
+                Content.from_markup(
+                    f"[{dim}]$r[/]", r=build_week_rule(monday, col * WORKDAYS + WORKDAYS - 1)
+                )
             )
             header = Content("")
             chosen = set(self.chosen()) if (self.picked or self.anchor is not None) else set()

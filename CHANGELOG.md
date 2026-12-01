@@ -6,6 +6,11 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The calendar beside an email you're writing (Ctrl+O) shows each week's
+  ISO week number (`w49`), as the week grid does.
+
 ### Fixed
 
 - Archiving, deleting or moving an unread email (and undoing that) no
