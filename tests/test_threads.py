@@ -143,6 +143,19 @@ def test_missing_parent_attaches_to_nearest_listed_ancestor_or_first_message():
     ) == ["x", "├─ y", "└─ x2"]
 
 
+def test_reply_older_than_its_parent_hangs_under_an_earlier_ancestor():
+    # An updated meeting invite is re-sent with the original's index, so an
+    # acceptance of the first version would nest under the newer re-send and
+    # end up on top in the upside-down tree, under the wrong date heading.
+    messages = [
+        msg("root", "c", 100, index=idx()),
+        msg("accepted", "c", 25, index=idx("i", "r")),  # answered the first invite
+        msg("invite-update", "c", 1, index=idx("i")),  # re-sent, same index as the first
+    ]
+    assert tree(messages) == ["root", "├─ accepted", "└─ invite-update"]
+    assert upside_down(messages)[0].endswith("invite-update")  # the newest is the top row
+
+
 def test_messages_without_index_still_form_a_thread():
     assert tree([msg("a", "c", 3), msg("b", "c", 2), msg("c", "c", 1)]) == ["a", "├─ b", "└─ c"]
 
