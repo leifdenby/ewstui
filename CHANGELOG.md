@@ -15,6 +15,7 @@ numbers [Semantic Versioning](https://semver.org/).
 - A reply to a meeting invite that was later updated (e.g. an acceptance
   of the first version) no longer nests under the newer re-send, so it no
   longer jumps to the top of the thread under the wrong date heading.
+  [\#32](https://github.com/leifdenby/ewstui/pull/32), @leifdenby
 
 ## [0.2.0] — 2026-11-30
 
