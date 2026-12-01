@@ -12,7 +12,13 @@ from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
 from ewstui.ews_client import EventSummary
 from ewstui.screens import ComposeScreen
-from ewstui.widgets.week_calendar import WeekCalendar, by_day, monday_of, slot_text
+from ewstui.widgets.week_calendar import (
+    WeekCalendar,
+    build_week_rule,
+    by_day,
+    monday_of,
+    slot_text,
+)
 
 
 def ev(subject, start, end, all_day=False):
@@ -45,6 +51,12 @@ def test_by_day_lists_all_day_first_and_spreads_multi_day_events():
     assert [e.subject for e in days[MON]] == ["Conference", "Standup", "Lunch"]
     assert [e.subject for e in days[MON + timedelta(days=2)]] == ["Conference"]
     assert MON + timedelta(days=3) not in days
+
+
+def test_week_rule_carries_the_iso_week_number():
+    assert build_week_rule(MON, 12) == "── w40 ─────"
+    assert build_week_rule(date(2026, 12, 28), 12).startswith("── w53 ")  # ISO, not %W
+    assert len(build_week_rule(MON, 4)) == 4  # never wider than the calendar
 
 
 def test_slot_text():
@@ -86,6 +98,7 @@ async def test_ctrl_o_shows_the_calendar_beside_the_email(tmp_path):
         today = date.today()
         first = calendar.first
         assert f"{first:%a %d %b}" in text  # from a Monday
+        assert f"w{first.isocalendar()[1]:02d}" in text  # with its week number
         if today.weekday() < 5:  # the demo's events are today
             # (a long subject is cut to the day's column)
             assert "09:00–09:15 Standup" in text and "14:00–14:30 1:1 wi…" in text
