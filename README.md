@@ -556,6 +556,41 @@ ewstui calendar --from 2026-01-01 --json > calendar.json   # --to defaults to to
   WorkingElsewhere, ...), subject and location. `--json` gives the same
   fields plus the organizer.
 
+### Adding a calendar event (`ewstui calendar add`)
+
+To put an event in your calendar from a script or an AI assistant:
+
+```bash
+# all-day, 8-14 April (both days included)
+ewstui calendar add --subject "Dialogue meeting" --start 2027-04-08 --end 2027-04-14 \
+    --location DMI --sensitivity private --show-as tentative --account dmi
+# a timed meeting, with someone invited
+ewstui calendar add --subject "Review" --start 2027-01-12T13:00 --end 2027-01-12T14:30 \
+    --attendee jane@corp.example --send-invites --reminder-minutes 15
+# check first: prints the event, saves nothing
+ewstui calendar add --subject "Flight" --start 2027-03-01T07:15 --timezone Europe/Madrid \
+    --body-file trip.md --dry-run
+```
+
+- A date (`YYYY-MM-DD`) makes an all-day event, and its `--end` is the
+  last day, included (default: the same day). A date-time
+  (`YYYY-MM-DDTHH:MM`) is in `--timezone` (an IANA name; default your
+  computer's) unless it carries an offset; `--end` defaults to an hour
+  later.
+- Safe by default, as `ewstui draft`: the event is only saved to your
+  calendar. `--attendee` adds people to it, but they're only sent
+  invitations with `--send-invites` (otherwise Outlook can send them
+  later).
+- Also: `--body TEXT` or `--body-file FILE.md` (Markdown notes, `-` for
+  stdin), `--sensitivity normal|personal|private|confidential`,
+  `--show-as free|tentative|busy|oof`, `--reminder-minutes N` (default
+  no reminder), `--category TEXT` (repeatable).
+- The options are checked before logging in. If an event with the same
+  subject and start is already there, you get a warning;
+  `--skip-if-exists` skips it instead.
+- It prints what was added with its item id; `--json` gives the
+  `calendar --json` fields plus `id`.
+
 ### Emails written elsewhere (`ewstui draft`)
 
 To write an email in another program — your editor, a script, an AI
@@ -997,6 +1032,7 @@ ewstui/
   export.py          `ewstui export`: a folder or selected emails -> files + index.json
   cli_search.py      `ewstui search`: Exchange search over several folders, printed
   cli_draft.py       `ewstui draft`: an email from a Markdown file -> Drafts (or sent)
+  cli_calendar_add.py  `ewstui calendar add`: options -> a checked event -> your calendar
   app.py             Main Textual App: three-pane mail view + calendar + priority views
   clipboard.py       Copy to the system clipboard (pbcopy on macOS, beside OSC 52)
   contacts.py        Your address book (contacts.toml), synced from person notes; `ewstui contacts`

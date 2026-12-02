@@ -1010,5 +1010,42 @@ class DemoCalendarClient:
                 BusySlot(start, end, "Busy", "Demo User")
             )
 
+    def save_new_event(self, fields: dict, send_invitations: bool = False) -> str:
+        """Add an event as `ewstui calendar add` does (see
+        CalendarClient.save_new_event), in the demo's naive local time.
+
+        Parameters
+        ----------
+        fields : dict
+            ``CalendarItem`` fields.
+        send_invitations : bool
+            Recorded in ``last_saved_event``; nothing is sent.
+
+        Returns
+        -------
+        str
+            The new event's id.
+        """
+        start = datetime.fromtimestamp(fields["start"].timestamp())
+        end = datetime.fromtimestamp(fields["end"].timestamp())
+        event_id = f"e{len(self._events) + 1}"
+        self._events.append(
+            EventSummary(
+                id=event_id,
+                changekey="c1",
+                subject=fields["subject"],
+                start=start,
+                end=end - timedelta(days=1)
+                if fields["is_all_day"]
+                else end,  # as Exchange lists it
+                location=fields.get("location") or "",
+                organizer="you@corp.example",
+                is_all_day=fields["is_all_day"],
+                show_as=fields["legacy_free_busy_status"],
+            )
+        )
+        self.last_saved_event = {**fields, "send_invitations": send_invitations}
+        return event_id
+
     def delete_event(self, event_id: str) -> None:
         self._events = [e for e in self._events if e.id != event_id]
