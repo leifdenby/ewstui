@@ -91,8 +91,7 @@ def parse_when(value: str, option: str) -> date | datetime:
         return datetime.fromisoformat(text)
     except ValueError:
         raise EventSpecError(
-            f"{option}: expected a date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:MM), "
-            f"not {value!r}"
+            f"{option}: expected a date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:MM), not {value!r}"
         ) from None
 
 

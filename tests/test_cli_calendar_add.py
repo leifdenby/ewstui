@@ -100,7 +100,9 @@ def test_start_and_end_must_be_the_same_kind() -> None:
 
 
 def test_naive_times_are_wall_clock_time_in_the_timezone() -> None:
-    spec = build_spec(start="2027-01-12T13:00", end="2027-01-12T14:30", timezone_name="Europe/London")
+    spec = build_spec(
+        start="2027-01-12T13:00", end="2027-01-12T14:30", timezone_name="Europe/London"
+    )
     assert not spec.is_all_day
     assert spec.start.utcoffset() == timedelta(0)
     assert spec.start.hour == 13 and spec.end.hour == 14 and spec.end.minute == 30
@@ -338,7 +340,9 @@ def test_body_file_is_read(tmp_path, capsys: pytest.CaptureFixture) -> None:
     assert "Notes: First line ..." in capsys.readouterr().out
 
 
-def test_create_in_demo_prints_confirmation_with_id(tmp_path, capsys: pytest.CaptureFixture) -> None:
+def test_create_in_demo_prints_confirmation_with_id(
+    tmp_path, capsys: pytest.CaptureFixture
+) -> None:
     common = ["--demo", "--config", str(tmp_path / "config.toml")]
     argv = ["calendar", "add", "--subject", "Trip", "--start", "2027-04-08", "--end", "2027-04-10"]
     assert main([*argv, *common]) == 0
