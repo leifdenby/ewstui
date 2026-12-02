@@ -1627,6 +1627,33 @@ class CalendarClient:
         else:
             item.save()
 
+    def save_new_event(self, fields: dict, send_invitations: bool = False) -> str:
+        """Save a new event to your calendar (`ewstui calendar add`). Not
+        retried: a repeat would create it twice.
+
+        Parameters
+        ----------
+        fields : dict
+            ``CalendarItem`` fields, from
+            ``cli_calendar_add.build_calendar_item_fields``.
+        send_invitations : bool
+            Send its attendees invitations; otherwise the meeting is only
+            saved (Outlook can send them later).
+
+        Returns
+        -------
+        str
+            The new event's EWS item id.
+        """
+        from exchangelib import CalendarItem
+        from exchangelib.items import SEND_TO_ALL_AND_SAVE_COPY, SEND_TO_NONE
+
+        item = CalendarItem(account=self.account, folder=self.account.calendar, **fields)
+        item.save(
+            send_meeting_invitations=SEND_TO_ALL_AND_SAVE_COPY if send_invitations else SEND_TO_NONE
+        )
+        return item.id
+
     @retry_on_dead_connection
     def get_event(self, event_id: str) -> EventDetail:
         """One event in full: its text and who's invited (the list only

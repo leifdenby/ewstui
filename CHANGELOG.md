@@ -11,6 +11,14 @@ numbers [Semantic Versioning](https://semver.org/).
 - The calendar beside an email you're writing (Ctrl+O) shows each week's
   ISO week number (`w49`), as the week grid does.
   [\#33](https://github.com/leifdenby/ewstui/pull/33), @leifdenby
+- `ewstui calendar add` creates a calendar event from the command line:
+  all-day (`--start`/`--end` dates, end included) or timed (in
+  `--timezone`), with location, Markdown notes, attendees, sensitivity,
+  show-as, reminder and categories. It only saves the event: invitations
+  go out only with `--send-invites`. `--dry-run` prints the event without
+  saving it, `--json` prints it with its item id, and `--skip-if-exists`
+  skips an event with the same subject and start.
+  [\#34](https://github.com/leifdenby/ewstui/pull/34), @leifdenby
 
 ### Fixed
 

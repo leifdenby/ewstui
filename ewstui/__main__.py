@@ -670,10 +670,14 @@ def _calendar(argv: list[str]) -> int:
 
     from . import cli_calendar
 
+    if argv[:1] == ["add"]:
+        return _calendar_add(argv[1:])
     p = argparse.ArgumentParser(
         prog="ewstui calendar",
-        usage="ewstui calendar --from YYYY-MM-DD [--to YYYY-MM-DD] [--json] [options]",
+        usage="ewstui calendar --from YYYY-MM-DD [--to YYYY-MM-DD] [--json] [options]\n"
+        "       ewstui calendar add --subject TEXT --start DATE[THH:MM] [--end ...] [...] [options]",
         description="List your calendar events over a date range (both days included), oldest first. "
+        "`ewstui calendar add` creates an event (see `ewstui calendar add -h`). "
         "Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
     p.add_argument(
@@ -722,6 +726,210 @@ def _calendar(argv: list[str]) -> int:
     else:
         print("\n".join(cli_calendar.format_event_lines(events)) if events else "No events.")
         print(f"\n{len(events)} events from {ns.start} to {ns.end}", file=sys.stderr)
+    return 0
+
+
+def _calendar_add(argv: list[str]) -> int:
+    """`ewstui calendar add --subject TEXT --start WHEN [...]`: create an
+    event in your calendar (see cli_calendar_add.py). Any other options are
+    the usual connection/account ones.
+
+    Parameters
+    ----------
+    argv : list[str]
+        The arguments after ``calendar add``.
+
+    Returns
+    -------
+    int
+        Exit code: 0 (also when ``--skip-if-exists`` skipped it), 1 if the
+        options, the connection or Exchange failed.
+    """
+    import argparse
+    import json
+
+    from . import cli_calendar_add as add
+
+    p = argparse.ArgumentParser(
+        prog="ewstui calendar add",
+        allow_abbrev=False,  # so e.g. --e can't silently mean --end
+        usage="ewstui calendar add --subject TEXT --start WHEN [--end WHEN] [--all-day] [--timezone TZ] "
+        "[--location TEXT] [--body TEXT | --body-file FILE.md] [--attendee EMAIL ...] [--send-invites] "
+        "[--sensitivity ...] [--show-as ...] [--reminder-minutes N] [--category TEXT ...] "
+        "[--skip-if-exists] [--dry-run] [--json] [options]",
+        description="Create an event in your calendar. WHEN is an ISO 8601 date (YYYY-MM-DD: an all-day "
+        "event) or date-time (YYYY-MM-DDTHH:MM, in --timezone unless it has an offset). For an all-day event "
+        "--end is its last day (included); for a timed one the end time. Nothing is sent to anyone unless "
+        "--send-invites is given. Connection options (--account, --email, --auth, ...) are as for ewstui "
+        "itself.",
+        epilog="examples:\n"
+        '  ewstui calendar add --subject "Dialogue meeting" --start 2027-04-08 --end 2027-04-14 '
+        "--location DMI --sensitivity private --show-as tentative --account dmi\n"
+        '  ewstui calendar add --subject "Review" --start 2027-01-12T13:00 --end 2027-01-12T14:30 '
+        "--attendee jane@corp.example --send-invites\n"
+        '  ewstui calendar add --subject "Flight" --start 2027-03-01T07:15 --timezone Europe/Madrid '
+        "--body-file trip.md --dry-run",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--subject", required=True, metavar="TEXT", help="The event's title")
+    p.add_argument("--start", required=True, metavar="WHEN", help="First day, or start time")
+    p.add_argument(
+        "--end",
+        metavar="WHEN",
+        help="Last day (included) of an all-day event, or end time "
+        "(default: one day / an hour after the start)",
+    )
+    p.add_argument(
+        "--all-day", action="store_true", help="An all-day event (implied by date-only --start)"
+    )
+    p.add_argument(
+        "--timezone",
+        metavar="TZ",
+        help="IANA timezone of the times, e.g. Europe/Copenhagen (default: this computer's)",
+    )
+    p.add_argument("--location", default="", metavar="TEXT", help="Where")
+    body = p.add_mutually_exclusive_group()
+    body.add_argument("--body", metavar="TEXT", help="The event's notes (Markdown)")
+    body.add_argument(
+        "--body-file", metavar="FILE.md", help="Read the notes (Markdown) from a file ('-': stdin)"
+    )
+    p.add_argument(
+        "--attendee",
+        action="append",
+        default=[],
+        metavar="EMAIL",
+        help="Add this person to the event (repeat for more); invited only with --send-invites",
+    )
+    p.add_argument(
+        "--send-invites",
+        action="store_true",
+        help="Send the attendees invitations (otherwise the meeting is only saved)",
+    )
+    p.add_argument(
+        "--sensitivity",
+        choices=list(add.SENSITIVITIES),
+        default="normal",
+        help="Default normal",
+    )
+    p.add_argument(
+        "--show-as",
+        choices=list(add.SHOW_AS),
+        default="busy",
+        help="Free/busy status (default busy)",
+    )
+    p.add_argument(
+        "--reminder-minutes",
+        type=int,
+        metavar="N",
+        help="Remind N minutes before (default: no reminder)",
+    )
+    p.add_argument(
+        "--category",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="Outlook category (repeat for more)",
+    )
+    p.add_argument(
+        "--skip-if-exists",
+        action="store_true",
+        help="Don't create it if an event with the same subject and start is already there "
+        "(by default that only gives a warning)",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the event that would be created, without connecting",
+    )
+    p.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the event as `calendar --json` lists events, plus its item id",
+    )
+    ns, positionals, rest = _split_positionals(p, argv)
+    if positionals:
+        p.error(f"unrecognized arguments: {' '.join(positionals)}")
+
+    try:
+        text = ns.body or ""
+        if ns.body_file is not None:
+            text = (
+                sys.stdin.read()
+                if ns.body_file == "-"
+                else Path(ns.body_file).read_text(encoding="utf-8")
+            )
+    except OSError as e:
+        print(f"error: can't read {ns.body_file}: {e}", file=sys.stderr)
+        return 1
+    try:
+        spec = add.build_event_spec(
+            subject=ns.subject,
+            start=ns.start,
+            end=ns.end,
+            all_day=ns.all_day,
+            timezone_name=ns.timezone,
+            location=ns.location,
+            body=text,
+            attendees=ns.attendee,
+            sensitivity=ns.sensitivity,
+            show_as=ns.show_as,
+            reminder_minutes=ns.reminder_minutes,
+            categories=ns.category,
+            send_invites=ns.send_invites,
+        )
+    except add.EventSpecError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    if ns.dry_run:
+        if ns.json:
+            print(json.dumps(add.build_created_record(spec, None), indent=2, ensure_ascii=False))
+        else:
+            print("Would add to your calendar (dry run, nothing saved):")
+            print("\n".join(add.format_event_spec_lines(spec)))
+        return 0
+
+    cfg = config_from_args(rest)
+    _setup_logging(cfg)
+    if cfg.demo:
+        from .demo_backend import DemoCalendarClient
+
+        client = DemoCalendarClient()
+        me = "you@corp.example"
+    else:
+        from .ews_client import CalendarClient
+
+        account = _connect(cfg)
+        if account is None:
+            return 1
+        client = CalendarClient(account)
+        me = cfg.email or ""
+    try:
+        existing = add.find_matching_events(client, spec)
+        if existing and ns.skip_if_exists:
+            print(
+                f"Already in your calendar, not added: {spec.subject}, {add.format_when(spec)}",
+                file=sys.stderr,
+            )
+            return 0
+        if existing:
+            print(
+                f"warning: your calendar already has {len(existing)} event(s) called "
+                f"{spec.subject!r} at this start; adding another (--skip-if-exists to skip)",
+                file=sys.stderr,
+            )
+        item_id = add.save_event(client, spec)
+    except Exception as e:  # noqa: BLE001 - Exchange's reason, not a traceback
+        print(f"error: adding the event failed: {e}", file=sys.stderr)
+        if cfg.debug:
+            traceback.print_exc()
+        return 1
+    if ns.json:
+        print(json.dumps(add.build_created_record(spec, item_id, me), indent=2, ensure_ascii=False))
+    else:
+        print("Added to your calendar:")
+        print("\n".join(add.format_event_spec_lines(spec)))
+        print(f"  Item id: {item_id}")
     return 0
 
 
