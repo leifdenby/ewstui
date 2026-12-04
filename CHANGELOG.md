@@ -13,12 +13,12 @@ numbers [Semantic Versioning](https://semver.org/).
   and press Tab (or Ctrl+Space) to find the person in your address book
   and the directory (pick one if several match); they're added to the
   list, shown with their name.
-  @leifdenby
+  [\#35](https://github.com/leifdenby/ewstui/pull/35), @leifdenby
 - The room finder always lists you as the first attendee row, with your
   free/busy for the day, so you see at a glance when you're free too. It
   can't be removed, and you aren't added to the invite (you're the
   organiser).
-  @leifdenby
+  [\#35](https://github.com/leifdenby/ewstui/pull/35), @leifdenby
 - The calendar beside an email you're writing (Ctrl+O) shows each week's
   ISO week number (`w49`), as the week grid does.
   [\#33](https://github.com/leifdenby/ewstui/pull/33), @leifdenby
