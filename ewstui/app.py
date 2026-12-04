@@ -1507,6 +1507,27 @@ class EwstuiApp(App):
             save_draft=_save_draft,
         )
 
+    def _give_people_lookup(self, screen) -> None:
+        """Give a screen with fields for people (compose's To / Cc, a new
+        event's attendees) the directory and your address book to look
+        names up in, unless it already has them.
+
+        Parameters
+        ----------
+        screen : PeopleLookup
+            The ComposeScreen or NewEventScreen.
+
+        Returns
+        -------
+        None
+        """
+        if screen.find_people is None:
+            screen.find_people = getattr(self.mail_client, "find_people", None)
+        if screen.find_contacts is None and self.config.contacts_path is not None:
+            from .contacts import build_contact_finder
+
+            screen.find_contacts = build_contact_finder(self.config.contacts_path)
+
     def _compose_and_send(
         self, screen: ComposeScreen, send, sent_message: str, save_draft, after=None
     ) -> None:
@@ -1524,14 +1545,7 @@ class EwstuiApp(App):
 
         if screen.fetch_events is None:  # Ctrl+O: your calendar beside the email
             screen.fetch_events = self.calendar_client.list_events
-        if screen.find_people is None:  # To / Cc: Tab / Ctrl+Space lookups and the directory check
-            screen.find_people = getattr(self.mail_client, "find_people", None)
-        if (
-            screen.find_contacts is None and self.config.contacts_path is not None
-        ):  # your address book
-            from .contacts import build_contact_finder
-
-            screen.find_contacts = build_contact_finder(self.config.contacts_path)
+        self._give_people_lookup(screen)  # To / Cc: Tab / Ctrl+Space and the directory check
 
         def _reopen(result: dict) -> None:
             self._compose_and_send(
@@ -2653,10 +2667,11 @@ class EwstuiApp(App):
             )
             day = (today if in_range else self.calendar_range_start).date()
         start = choose_new_event_start(now, day=day, after=event.after)
-        self.push_screen(
-            NewEventScreen(default_start=start, free_busy=self.calendar_client.people_free_busy),
-            _on_result,
+        screen = NewEventScreen(
+            default_start=start, free_busy=self.calendar_client.people_free_busy
         )
+        self._give_people_lookup(screen)  # attendees: Tab / Ctrl+Space look a name up
+        self.push_screen(screen, _on_result)
 
     def _schedule_in_teams(
         self,
@@ -2764,28 +2779,28 @@ class EwstuiApp(App):
                 self.notify(f"Invite sent to {names} — {them} will accept or decline shortly")
                 self.load_calendar_range()
 
-            self.push_screen(
-                NewEventScreen(
-                    default_start=result["start"],
-                    default_end=result["end"],
-                    default_location=names,
-                    title=f"New event in {names}",
-                    free_busy=self.calendar_client.people_free_busy,
-                    attendees=result.get("attendees"),
-                ),
-                _on_event,
-            )
-
-        self.push_screen(
-            FindRoomScreen(
-                self.config.rooms,
-                self.calendar_client.rooms_day,
-                search=self.calendar_client.search_rooms,
-                on_room_added=self._save_found_room,
+            event_screen = NewEventScreen(
+                default_start=result["start"],
+                default_end=result["end"],
+                default_location=names,
+                title=f"New event in {names}",
                 free_busy=self.calendar_client.people_free_busy,
-            ),
-            _book,
+                attendees=result.get("attendees"),
+                attendee_names=result.get("attendee_names"),
+            )
+            self._give_people_lookup(event_screen)
+            self.push_screen(event_screen, _on_event)
+
+        finder = FindRoomScreen(
+            self.config.rooms,
+            self.calendar_client.rooms_day,
+            search=self.calendar_client.search_rooms,
+            on_room_added=self._save_found_room,
+            free_busy=self.calendar_client.people_free_busy,
+            me=getattr(self.mail_client, "my_address", "") or self.config.email or "",
         )
+        self._give_people_lookup(finder)  # attendees: Tab / Ctrl+Space look a name up
+        self.push_screen(finder, _book)
 
     @ews_guard("Opening the event in Teams")
     def on_calendar_view_teams_requested(self, event: CalendarView.TeamsRequested) -> None:

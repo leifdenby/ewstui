@@ -377,7 +377,9 @@ async def test_e_widens_grid_beyond_working_hours_and_books_there(tmp_path):
         await pilot.pause()
         await pilot.press("enter")
         await pilot.pause()
-    assert results == [{"rooms": [ROOM_B], "start": at(20), "end": at(21), "attendees": []}]
+    assert results == [
+        {"rooms": [ROOM_B], "start": at(20), "end": at(21), "attendees": [], "attendee_names": {}}
+    ]
 
 
 async def test_e_again_returns_to_working_hours(tmp_path):
@@ -416,7 +418,9 @@ async def test_enter_books_free_slot_and_refuses_busy_one(tmp_path):
         grid.move_cursor(row=0, column=1 + 12)  # Havgus 14:00, free
         await pilot.press("enter")
         await pilot.pause()
-    assert results == [{"rooms": [ROOM_A], "start": at(14), "end": at(15), "attendees": []}]
+    assert results == [
+        {"rooms": [ROOM_A], "start": at(14), "end": at(15), "attendees": [], "attendee_names": {}}
+    ]
 
 
 # -- visual selection (v) -----------------------------------------------------
@@ -461,7 +465,13 @@ async def test_visual_selection_books_several_rooms_for_the_span(tmp_path):
         await pilot.press("enter")
         await pilot.pause()
     assert results == [
-        {"rooms": [ROOM_A, ROOM_B], "start": at(14), "end": at(15, 30), "attendees": []}
+        {
+            "rooms": [ROOM_A, ROOM_B],
+            "start": at(14),
+            "end": at(15, 30),
+            "attendees": [],
+            "attendee_names": {},
+        }
     ]
 
 
@@ -539,7 +549,9 @@ async def test_find_and_book_through_the_calendar_tab(tmp_path):
         grid = screen.query_one(RoomGrid)
         two_pm = datetime.combine(screen._day, time(14))
         column = 1 + screen._slots.index(two_pm)
-        grid.move_cursor(row=1, column=column)  # Aquarium, 14:00 (Room 4B is busy then)
+        assert screen.attendees == []  # your own row is above the rooms, but not invited
+        aquarium = screen._room_offset + 1  # after Room 4B
+        grid.move_cursor(row=aquarium, column=column)  # 14:00 (Room 4B is busy then)
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(app.screen, NewEventScreen)
@@ -568,7 +580,8 @@ async def test_visual_multi_room_booking_through_the_calendar_tab(tmp_path):
         screen = app.screen
         grid = screen.query_one(RoomGrid)
         three_pm = datetime.combine(screen._day, time(15))
-        grid.move_cursor(row=1, column=1 + screen._slots.index(three_pm))  # Aquarium 15:00
+        aquarium = screen._room_offset + 1  # after Room 4B
+        grid.move_cursor(row=aquarium, column=1 + screen._slots.index(three_pm))  # 15:00
         await pilot.press("v", "j", "l", "enter")  # + Boardroom, until 16:00
         await pilot.pause()
         assert isinstance(app.screen, NewEventScreen)
@@ -593,5 +606,6 @@ async def test_no_rooms_configured_opens_empty_grid_with_search_hint(tmp_path):
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert isinstance(app.screen, FindRoomScreen)
-        assert app.screen.query_one(RoomGrid).row_count == 0
+        grid = app.screen.query_one(RoomGrid)
+        assert grid.row_count == app.screen._room_offset  # only your own row above: no rooms
         assert "press / to find one" in str(app.screen.query_one("#room-status").render())

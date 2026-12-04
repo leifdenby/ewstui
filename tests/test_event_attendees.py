@@ -272,3 +272,68 @@ async def test_a_failed_lookup_says_so(tmp_path):
         await add(app, pilot, screen, "a@corp.example")
         assert "? a@corp.example  couldn't check" in shown(screen)
         assert screen.attendees == ["a@corp.example"]
+
+
+# -- looking a name up, as in the email's To / Cc ------------------------------
+
+
+async def test_tab_looks_a_name_up_and_adds_the_one_match(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        screen = await open_form(app, pilot)
+        field = screen.query_one("#event-attendees")
+        field.focus()
+        await pilot.press(*"casey", "tab")
+        await settle(app, pilot)
+        assert screen.attendees == ["colleague@corp.example"]
+        assert field.value == "" and app.focused is field
+        assert "✓ Casey Colleague <colleague@corp.example>  free" in shown(screen)
+        await pilot.press(*"casey", "tab")  # already there: not twice
+        await settle(app, pilot)
+        assert screen.attendees == ["colleague@corp.example"]
+
+
+async def test_tab_with_several_matches_lets_you_pick(tmp_path):
+    from ewstui.screens import PickPersonScreen
+
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        screen = await open_form(app, pilot)
+        screen.query_one("#event-attendees").focus()
+        await pilot.press(*"team", "tab")
+        await settle(app, pilot)
+        assert isinstance(app.screen, PickPersonScreen)
+        people = app.screen._people
+        assert len(people) > 1
+        await pilot.press("j", "enter")
+        await settle(app, pilot)
+        assert app.screen is screen
+        assert screen.attendees == [people[1][1]]
+
+
+async def test_ctrl_space_looks_up_and_nobody_matching_says_so(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        screen = await open_form(app, pilot)
+        field = screen.query_one("#event-attendees")
+        field.focus()
+        await pilot.press(*"nobody at all", "ctrl+space")
+        await settle(app, pilot)
+        assert screen.attendees == []
+        assert field.value == "nobody at all"  # left for you to fix
+
+
+async def test_tab_on_an_empty_field_or_an_address_moves_on(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        screen = await open_form(app, pilot)
+        field = screen.query_one("#event-attendees")
+        field.focus()
+        await pilot.press("tab")
+        await settle(app, pilot)
+        assert app.focused is not field
+        field.focus()
+        await pilot.press(*"a@corp.example", "tab")
+        await settle(app, pilot)
+        assert app.focused is not field
+        assert screen.attendees == [] and field.value == "a@corp.example"

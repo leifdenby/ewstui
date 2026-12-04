@@ -142,8 +142,45 @@ async def test_attendees_become_rows_with_their_free_busy(tmp_path):
             "start": at(11),
             "end": at(12),
             "attendees": ["boss@corp.example", "typo@corp.example"],
+            "attendee_names": {},
         }
     ]
+
+
+async def test_you_are_always_the_first_attendee_row_and_stay(tmp_path):
+    """Your own row comes first, with your free/busy; x can't take it off,
+    adding yourself again does nothing, and you aren't in the invite list
+    (you're the organiser)."""
+    app, people, results = make_app(tmp_path), FakePeople(), []
+    async with app.run_test(size=(160, 40)) as pilot:
+        screen = FindRoomScreen(
+            [ROOM], fetch_day, today=DAY, now=at(8), free_busy=people, me="boss@corp.example"
+        )
+        app.push_screen(screen, results.append)
+        await settle(app, pilot)
+        assert names(screen) == ["Attendees", "👤 boss@corp.example (you)", "Rooms", "Havgus"]
+        ten = 1 + 4
+        assert row(screen, 1)[ten] is BUSY  # your own free/busy
+
+        grid = screen.query_one(RoomGrid)
+        grid.move_cursor(row=1, column=0)
+        await pilot.press("x")
+        await settle(app, pilot)
+        assert "can't be taken off" in status(screen)
+        assert names(screen)[1] == "👤 boss@corp.example (you)"
+
+        await add(app, pilot, "BOSS@corp.example")  # yourself again: nothing new
+        await add(app, pilot, "ann@corp.example")
+        assert screen.attendees == ["ann@corp.example"]
+        assert names(screen)[1:3] == ["👤 boss@corp.example (you)", "👤 ann@corp.example"]
+
+        grid.move_cursor(row=4, column=ten)  # Havgus 10:00
+        await pilot.pause()
+        assert "busy: boss@corp.example" in status(screen)
+        grid.move_cursor(row=4, column=ten + 2)
+        await pilot.press("enter")
+        await pilot.pause()
+    assert results[0]["attendees"] == ["ann@corp.example"]
 
 
 async def test_pinned_rows_have_no_highlight(tmp_path):
@@ -171,7 +208,7 @@ async def test_typing_into_the_new_row(tmp_path):
         await pilot.pause()
         assert names(screen) == ["Attendees", "👤 jv[r]▏", "Rooms", "Havgus"]
         assert grid.cursor_row == 1 and grid.anchor is None and screen._day == DAY
-        assert "Enter to add, Esc to cancel" in status(screen)
+        assert "Enter adds it" in status(screen) and "Tab looks it up" in status(screen)
         await pilot.press("escape")
         await pilot.pause()
         assert app.screen is screen and screen.attendees == [] and names(screen) == ["Havgus"]
@@ -248,8 +285,14 @@ async def test_attendees_from_the_room_finder_are_invited(tmp_path):
         await add(app, pilot, "boss@corp.example")
         grid = screen.query_one(RoomGrid)
         two_pm = datetime.combine(screen._day, time(14))
-        # Attendees, boss, Rooms, Room 4B, then Aquarium
-        grid.move_cursor(row=4, column=1 + screen._slots.index(two_pm))  # Aquarium 14:00
+        assert names(screen)[:4] == [
+            "Attendees",
+            "👤 you@corp.example (you)",
+            "👤 boss@corp.example",
+            "Rooms",
+        ]
+        aquarium = screen._room_offset + 1  # after Room 4B
+        grid.move_cursor(row=aquarium, column=1 + screen._slots.index(two_pm))  # 14:00
         await pilot.pause()
         assert "busy: boss@corp.example" in status(screen)
         await pilot.press("enter")
@@ -263,3 +306,90 @@ async def test_attendees_from_the_room_finder_are_invited(tmp_path):
         await pilot.press("ctrl+s")
         await settle(app, pilot)
     assert calendar.last_created_attendees == ["boss@corp.example"]
+
+
+# -- looking a name up, as in the email's To / Cc ------------------------------
+
+
+async def open_finder(app, pilot) -> FindRoomScreen:
+    """The room finder as the app opens it (with the demo directory)."""
+    await pilot.press("3", "f")
+    await settle(app, pilot)
+    screen = app.screen
+    assert isinstance(screen, FindRoomScreen) and screen.has_people_lookup()
+    return screen
+
+
+async def test_tab_looks_a_name_up_and_adds_the_one_match(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 40)) as pilot:
+        screen = await open_finder(app, pilot)
+        await pilot.press("a", *"casey", "tab")
+        await settle(app, pilot)
+        grid = screen.query_one(RoomGrid)
+        assert screen.attendees == ["colleague@corp.example"]
+        assert grid.editing is None and app.focused is grid
+        assert "👤 Casey Colleague <colleague@corp.example>" in names(screen)
+        assert not any("▏" in n for n in names(screen))  # the typing row is gone
+
+
+async def test_tab_with_several_matches_lets_you_pick(tmp_path):
+    from ewstui.screens import PickPersonScreen
+
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 40)) as pilot:
+        screen = await open_finder(app, pilot)
+        await pilot.press("a", *"team", "tab")
+        await settle(app, pilot)
+        assert isinstance(app.screen, PickPersonScreen)
+        people = app.screen._people
+        await pilot.press("j", "enter")
+        await settle(app, pilot)
+        assert app.screen is screen and screen.attendees == [people[1][1]]
+
+
+async def test_ctrl_space_with_nobody_matching_keeps_what_you_typed(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 40)) as pilot:
+        screen = await open_finder(app, pilot)
+        await pilot.press("a", *"nobody", "ctrl+space")
+        await settle(app, pilot)
+        grid = screen.query_one(RoomGrid)
+        assert screen.attendees == [] and grid.editing == "nobody"
+
+
+async def test_tab_on_an_address_does_not_look_it_up(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 40)) as pilot:
+        screen = await open_finder(app, pilot)
+        await pilot.press("a", *"a@corp.example", "tab")
+        await settle(app, pilot)
+        grid = screen.query_one(RoomGrid)
+        assert screen.attendees == [] and grid.editing == "a@corp.example"
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert screen.attendees == ["a@corp.example"]
+
+
+async def test_names_looked_up_carry_into_the_new_event_form(tmp_path):
+    cfg = config_from_args(["--demo", "--priority-file", str(tmp_path / "p.todo.txt")])
+    cfg.rooms = list(DEMO_ROOMS)
+    app = EwstuiApp(DemoMailClient(), DemoCalendarClient(), cfg)
+    async with app.run_test(size=(160, 40)) as pilot:
+        screen = await open_finder(app, pilot)
+        await pilot.press("a", *"casey", "tab")
+        await settle(app, pilot)
+        grid = screen.query_one(RoomGrid)
+        free = next(
+            i for i, s in enumerate(screen._slots) if s >= screen._now and s.hour >= 9
+        )  # a free slot later today
+        grid.move_cursor(row=screen._room_offset, column=1 + free)  # the first room
+        await pilot.pause()
+        await pilot.press("enter")
+        await settle(app, pilot)
+        form = app.screen
+        assert isinstance(form, NewEventScreen)
+        assert form.attendees == ["colleague@corp.example"]
+        assert "Casey Colleague <colleague@corp.example>" in str(
+            form.query_one("#event-attendee-list").render()
+        )
