@@ -220,7 +220,116 @@ class PickPersonScreen(ModalScreen[tuple[str, str] | None]):
         self.dismiss(None)
 
 
-class ComposeScreen(ModalScreen[dict | None]):
+class PeopleLookup:
+    """Name lookups for a screen with fields for people (the email's To / Cc,
+    the new event's attendees): a name looked up in your address book and
+    the directory (yours first, each address once); one match is taken
+    straight away, several are offered to pick from.
+
+    The app sets `find_people(query) -> [(name, address)]` (the directory)
+    and `find_contacts(query) -> [(name, address)]` (your address book,
+    contacts.py); either may stay None. Both are called in a thread.
+    """
+
+    find_people = None
+    find_contacts = None
+
+    def has_people_lookup(self) -> bool:
+        """Whether names can be looked up: there is a directory or an
+        address book.
+
+        Returns
+        -------
+        bool
+            True if either lookup is set.
+        """
+        return self.find_people is not None or self.find_contacts is not None
+
+    def look_up_person(self, query: str, on_picked) -> None:
+        """Look `query` up and hand the person meant to `on_picked`.
+
+        Parameters
+        ----------
+        query : str
+            A name, part of one, or "Name <address>".
+        on_picked : callable
+            Called on the UI thread as `on_picked((name, address),
+            in_directory)` with the one match or the one picked from
+            several (`in_directory`: the directory returned it). Not called
+            if nothing matches (that's said) or the pick is cancelled.
+
+        Returns
+        -------
+        None
+        """
+        if not self.has_people_lookup():
+            self.app.bell()
+            return
+        lookup = parse_recipients(query)[0] if "<" in query else query
+
+        def work() -> None:
+            local = self.find_contacts(lookup) if self.find_contacts is not None else []
+            server: list[tuple[str, str]] = []
+            if self.find_people is not None:
+                try:
+                    server = self.find_people(lookup)
+                except Exception as e:  # noqa: BLE001
+                    self.app.call_from_thread(
+                        self.app.notify, f"Directory lookup failed: {e}", severity="warning"
+                    )
+                    if not local:
+                        return
+            people = merge_people(local, server)
+            in_directory = {email.casefold() for _, email in server}
+            self.app.call_from_thread(self._offer_people, query, people, in_directory, on_picked)
+
+        self.app.notify(f"Looking up “{query}”…", timeout=2)
+        self.run_worker(work, thread=True, group="people-lookup")
+
+    def _offer_people(
+        self,
+        query: str,
+        people: list[tuple[str, str]],
+        in_directory: set[str],
+        on_picked,
+    ) -> None:
+        """Hand on the one match, or offer several to pick from.
+
+        Parameters
+        ----------
+        query : str
+            What was looked up (for the messages).
+        people : list of tuple of (str, str)
+            (name, address) matches.
+        in_directory : set of str
+            Casefolded addresses the directory returned.
+        on_picked : callable
+            As for `look_up_person`.
+
+        Returns
+        -------
+        None
+        """
+        if not people:
+            where = (
+                "your contacts or the directory"
+                if self.find_contacts is not None
+                else "the directory"
+            )
+            self.app.notify(f"Nobody in {where} matches “{query}”", severity="warning")
+            return
+
+        def picked(person: tuple[str, str] | None) -> None:
+            if person is not None:
+                on_picked(person, person[1].casefold() in in_directory)
+
+        if len(people) == 1:
+            picked(people[0])
+        else:
+            self.app.push_screen(PickPersonScreen(query, people), picked)
+
+
+class ComposeScreen(PeopleLookup, ModalScreen[dict | None]):
     """New message / reply. Ctrl+S dismisses with the field values to
     send; Ctrl+Q / :wq with the same plus "draft": True (saved to Drafts),
     or None if nothing was changed from how the window opened (and on :q!).
@@ -321,33 +430,17 @@ class ComposeScreen(ModalScreen[dict | None]):
         # fetch_events(start, end) -> [EventSummary], for the calendar (Ctrl+O);
         # called in a thread. None: no calendar.
         self.fetch_events = fetch_events
-        # find_people(query) -> [(name, address)], for To / Cc: Tab / Ctrl+Space and
-        # the check under the fields; called in a thread. None: neither.
-        self.find_people = None
-        # find_contacts(query) -> [(name, address)] from your own address book
-        # (contacts.py), searched first by the same lookups. None: no address book.
-        self.find_contacts = None
+        # find_people / find_contacts (PeopleLookup): for To / Cc, Tab / Ctrl+Space
+        # and the check under the fields.
         self._known: dict[str, bool] = {}  # address (casefolded) -> in the directory?
         self._in_contacts: dict[str, bool] = {}  # address (casefolded) -> in your address book?
         self._check_timer = None
 
     # -- To / Cc: lookups and the directory check ----------------------------------
 
-    def has_people_lookup(self) -> bool:
-        """Whether names can be looked up: there is a directory or an
-        address book.
-
-        Returns
-        -------
-        bool
-            True if either lookup is set.
-        """
-        return self.find_people is not None or self.find_contacts is not None
-
     def on_recipients_area_lookup_requested(self, event: RecipientsArea.LookupRequested) -> None:
-        """Tab / Ctrl+Space: the current line looked up in your address book
-        and the directory (yours first, each address once); one match fills
-        the line in, several are offered to pick from.
+        """Tab / Ctrl+Space: look the current line up (`look_up_person`)
+        and fill it in with the person meant.
 
         Parameters
         ----------
@@ -358,83 +451,17 @@ class ComposeScreen(ModalScreen[dict | None]):
         -------
         None
         """
-        if not self.has_people_lookup():
-            self.app.bell()
-            return
-        area, row, query = event.area, event.row, event.query
-        lookup = parse_recipients(query)[0] if "<" in query else query
+        area, row = event.area, event.row
 
-        def work() -> None:
-            local = self.find_contacts(lookup) if self.find_contacts is not None else []
-            server: list[tuple[str, str]] = []
-            if self.find_people is not None:
-                try:
-                    server = self.find_people(lookup)
-                except Exception as e:  # noqa: BLE001
-                    self.app.call_from_thread(
-                        self.app.notify, f"Directory lookup failed: {e}", severity="warning"
-                    )
-                    if not local:
-                        return
-            people = merge_people(local, server)
-            in_directory = {email.casefold() for _, email in server}
-            self.app.call_from_thread(self._looked_up, area, row, query, people, in_directory)
-
-        self.app.notify(f"Looking up “{query}”…", timeout=2)
-        self.run_worker(work, thread=True, group="compose-lookup")
-
-    def _looked_up(
-        self,
-        area: RecipientsArea,
-        row: int,
-        query: str,
-        people: list[tuple[str, str]],
-        in_directory: set[str] | None = None,
-    ) -> None:
-        """Fill the line in with the one match, or offer several to pick from.
-
-        Parameters
-        ----------
-        area : RecipientsArea
-            The To or Cc field.
-        row : int
-            The line looked up.
-        query : str
-            What was looked up (for the messages).
-        people : list of tuple of (str, str)
-            (name, address) matches.
-        in_directory : set of str, optional
-            Casefolded addresses the directory returned (marked as known
-            there, saving the check a round trip).
-
-        Returns
-        -------
-        None
-        """
-        if not people:
-            where = (
-                "your contacts or the directory"
-                if self.find_contacts is not None
-                else "the directory"
-            )
-            self.app.notify(f"Nobody in {where} matches “{query}”", severity="warning")
-            return
-        in_directory = in_directory or set()
-
-        def fill(person: tuple[str, str] | None) -> None:
-            if person is None:
-                return
+        def fill(person: tuple[str, str], in_directory: bool) -> None:
             name, email = person
-            if email.casefold() in in_directory:
+            if in_directory:  # known there: saves the check a round trip
                 self._known[email.casefold()] = True
             area.replace_line(row, format_person(name, email))
             area.focus()
             self._check(area)
 
-        if len(people) == 1:
-            fill(people[0])
-        else:
-            self.app.push_screen(PickPersonScreen(query, people), fill)
+        self.look_up_person(event.query, fill)
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
         if isinstance(event.text_area, RecipientsArea):  # check again once typing pauses
@@ -751,10 +778,12 @@ def split_addresses(text: str) -> list[str]:
     return parse_recipients(text)
 
 
-def attendee_line(email: str, status, start: datetime | None = None) -> Text:
-    """One attendee in the new-event form: the address, then whether
-    they're free for the meeting — `status` is a RoomAvailability,
-    CHECKING, or None when free/busy isn't looked up (no calendar)."""
+def attendee_line(email: str, status, start: datetime | None = None, name: str = "") -> Text:
+    """One attendee in the new-event form: the address (as "Name <address>"
+    when the name is known), then whether they're free for the meeting —
+    `status` is a RoomAvailability, CHECKING, or None when free/busy isn't
+    looked up (no calendar)."""
+    email = format_person(name, email)
     line = Text("  ")
     if status is None:
         return line.append(f"· {email}")
@@ -783,10 +812,61 @@ def attendee_line(email: str, status, start: datetime | None = None) -> Text:
 
 class AttendeeInput(Input):
     """The attendee field: Backspace with nothing typed asks to take the
-    last added attendee off the list."""
+    last added attendee off the list. As in the email's To / Cc: Tab on a
+    name (no "@" yet) looks it up in your address book and the directory,
+    and otherwise moves on to the next field; Ctrl+Space always looks it up."""
+
+    BINDINGS = [
+        Binding("tab", "lookup_or_next", "Look up a name / next field", show=False),
+        Binding("ctrl+space,ctrl+@", "lookup", "Look up in the directory", show=False),
+    ]
 
     class RemoveLast(Message):
         pass
+
+    class LookupRequested(Message):
+        def __init__(self, query: str) -> None:
+            self.query = query
+            super().__init__()
+
+    def should_look_up(self) -> bool:
+        """Whether Tab should look what's typed up rather than move on: a
+        name (not empty, no "@") and the screen has a directory to ask.
+
+        Returns
+        -------
+        bool
+            True to look it up, False to move to the next field.
+        """
+        query = self.value.strip()
+        can_look_up = getattr(self.screen, "has_people_lookup", lambda: False)()
+        return bool(query) and "@" not in query and can_look_up
+
+    def action_lookup(self) -> None:
+        """Ctrl+Space: look what's typed up (bell if nothing is).
+
+        Returns
+        -------
+        None
+        """
+        query = self.value.strip()
+        if query:
+            self.post_message(self.LookupRequested(query))
+        else:
+            self.app.bell()
+
+    def action_lookup_or_next(self) -> None:
+        """Tab: look a name up; with nothing typed or an address, move on to
+        the next field as Tab normally does.
+
+        Returns
+        -------
+        None
+        """
+        if self.should_look_up():
+            self.action_lookup()
+        else:
+            self.screen.focus_next()
 
     def action_delete_left(self) -> None:
         if not self.value:
@@ -795,16 +875,18 @@ class AttendeeInput(Input):
         super().action_delete_left()
 
 
-class NewEventScreen(ModalScreen[dict | None]):
+class NewEventScreen(PeopleLookup, ModalScreen[dict | None]):
     """New calendar event. Dismisses with a dict of field values, or None.
     Ctrl+T instead: the same plus "teams": True, to schedule it in Teams
     (a Teams meeting, with its join link) rather than as a plain event.
 
     Attendees: type an address and press Enter to add it to the list
     below the field (Backspace in the empty field takes the last one off
-    again). With `free_busy(emails, start, end)` each one is looked up and
-    shown as free or busy for the meeting's time, and looked up again
-    when the time changes."""
+    again), or type a name and press Tab to look it up (PeopleLookup, as
+    in the email's To / Cc) and add the person meant. With
+    `free_busy(emails, start, end)` each one is looked up and shown as
+    free or busy for the meeting's time, and looked up again when the
+    time changes."""
 
     BINDINGS = [
         Binding("escape", "cancel", "Cancel"),
@@ -845,11 +927,14 @@ class NewEventScreen(ModalScreen[dict | None]):
         title: str = "New event",
         free_busy=None,
         attendees: list[str] | None = None,
+        attendee_names: dict[str, str] | None = None,
     ) -> None:
         super().__init__()
         self.free_busy = free_busy  # (emails, start, end) -> [RoomAvailability], or None
         self.attendees: list[str] = list(attendees or [])
         self._status: dict[str, object] = {}  # address -> RoomAvailability / CHECKING
+        # address (casefolded) -> name, from lookups (here or in the room finder)
+        self._names: dict[str, str] = dict(attendee_names or {})
         start = default_start or datetime.now()
         end = default_end or start + timedelta(hours=1)
         self._start_default = start.strftime("%Y-%m-%d %H:%M")
@@ -872,7 +957,7 @@ class NewEventScreen(ModalScreen[dict | None]):
             )
             yield Input(value=self._location_default, placeholder="Location", id="event-location")
             yield AttendeeInput(
-                placeholder="Attendee address, then Enter to add (Backspace when empty removes the last)",
+                placeholder="Attendee: address then Enter, or name then Tab to look up (Backspace when empty removes the last)",
                 id="event-attendees",
             )
             yield Static(id="event-attendee-list")
@@ -901,9 +986,53 @@ class NewEventScreen(ModalScreen[dict | None]):
             if a.casefold() not in {x.casefold() for x in self.attendees}
         ]
         event.input.value = ""
+        self._add_attendees(new)
+
+    def _add_attendees(self, new: list[str]) -> None:
+        """Add these addresses to the list and look up whether they're free.
+
+        Parameters
+        ----------
+        new : list of str
+            Addresses not yet on the list.
+
+        Returns
+        -------
+        None
+        """
         if new:
             self.attendees += new
             self._check(new)
+
+    def on_attendee_input_lookup_requested(self, event: AttendeeInput.LookupRequested) -> None:
+        """Tab / Ctrl+Space in the attendee field: look the name up
+        (`look_up_person`) and add the person meant, as Enter adds an
+        address.
+
+        Parameters
+        ----------
+        event : AttendeeInput.LookupRequested
+            The text to look up.
+
+        Returns
+        -------
+        None
+        """
+        field = self.query_one("#event-attendees", AttendeeInput)
+
+        def add(person: tuple[str, str], in_directory: bool) -> None:
+            name, email = person
+            if field.value.strip() == event.query:  # not retyped meanwhile
+                field.value = ""
+            if name and name != email:
+                self._names[email.casefold()] = name
+            if email.casefold() in {x.casefold() for x in self.attendees}:
+                self._show_attendees()
+            else:
+                self._add_attendees([email])
+            field.focus()
+
+        self.look_up_person(event.query, add)
 
     def on_attendee_input_remove_last(self, event: AttendeeInput.RemoveLast) -> None:
         if self.attendees:
@@ -952,6 +1081,7 @@ class NewEventScreen(ModalScreen[dict | None]):
                 email,
                 self._status.get(email) if self.free_busy else None,
                 times[0] if times else None,
+                name=self._names.get(email.casefold(), ""),
             )
             for email in self.attendees
         )

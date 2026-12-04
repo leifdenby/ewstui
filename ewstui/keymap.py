@@ -89,7 +89,7 @@ ROOM_KEYS = [
     ("v", "select rooms × times"),
     ("Enter", "book cell or selection"),
     ("/", "find more rooms"),
-    ("a", "add an attendee: type the address, Enter"),
+    ("a", "add an attendee: type the address, Enter (or a name, Tab to look it up)"),
     ("x", "remove the attendee under the cursor"),
     ("r", "refresh availability"),
     ("t", "today"),

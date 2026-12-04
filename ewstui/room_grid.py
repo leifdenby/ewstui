@@ -28,7 +28,8 @@ from textual.widgets import DataTable, Input, Label, ListItem, ListView
 from textual.worker import get_current_worker
 
 from .ews_client import DEFAULT_WORK_HOURS, Room, RoomAvailability, RoomMatch, RoomsDay
-from .screens import split_addresses
+from .recipients import format_person
+from .screens import PeopleLookup, split_addresses
 
 SLOT = timedelta(minutes=30)
 # `e`: the grid's span outside working hours (widened further if your
@@ -52,6 +53,9 @@ SELECTED = {
 # Row keys of the rows that aren't rooms, so they never clash with a room's address
 PERSON_PREFIX = "person:"
 PEOPLE_HEADER, ROOMS_HEADER, EDIT_ROW = "header:attendees", "header:rooms", "edit:attendee"
+EDIT_STATUS = (
+    "Type the attendee's address (Enter adds it) or a name (Tab looks it up) — Esc cancels"
+)
 
 
 def day_slots(day: date, hours: tuple[time, time]) -> list[datetime]:
@@ -152,6 +156,13 @@ class RoomGrid(DataTable):
     class RemoveAttendeeRequested(Message):
         """x: take the attendee under the cursor off."""
 
+    class LookupRequested(Message):
+        """Tab / Ctrl+Space while typing an attendee: look the name up."""
+
+        def __init__(self, query: str) -> None:
+            self.query = query
+            super().__init__()
+
     def action_add_attendee(self) -> None:
         self.editing = ""
         self.post_message(self.EditChanged())
@@ -161,12 +172,21 @@ class RoomGrid(DataTable):
 
     def on_key(self, event) -> None:
         """While typing an attendee, every key goes into the address (none
-        of the grid's own keys apply): Enter adds it, Esc cancels."""
+        of the grid's own keys apply): Enter adds it, Esc cancels. As in an
+        email's To / Cc, Tab on a name (no "@") looks it up in your address
+        book and the directory; Ctrl+Space always looks it up."""
         if self.editing is None:
             return
         event.stop()
         event.prevent_default()
-        if event.key == "enter":
+        query = self.editing.strip()
+        if event.key in ("tab", "ctrl+space", "ctrl+@"):
+            can_look_up = getattr(self.screen, "has_people_lookup", lambda: False)()
+            if query and can_look_up and (event.key != "tab" or "@" not in query):
+                self.post_message(self.LookupRequested(query))
+            else:
+                self.app.bell()
+        elif event.key == "enter":
             text, self.editing = self.editing, None
             self.post_message(self.EditDone(text))
         elif event.key == "escape":
@@ -316,9 +336,12 @@ class RoomSearchScreen(ModalScreen[Room | None]):
         self.dismiss(None)
 
 
-class FindRoomScreen(ModalScreen[dict | None]):
-    """Dismisses with {"rooms", "start", "end", "attendees"} for a free
-    slot/selection, or None.
+class FindRoomScreen(PeopleLookup, ModalScreen[dict | None]):
+    """Dismisses with {"rooms", "start", "end", "attendees",
+    "attendee_names"} for a free slot/selection, or None.
+
+    An attendee is typed as an address (Enter adds it), or as a name and
+    looked up with Tab / Ctrl+Space (PeopleLookup, as in an email's To / Cc).
 
     `fetch_day(rooms, day) -> RoomsDay` does the EWS call; it runs in a
     thread so a slow server never freezes the UI. Days are cached so
@@ -378,6 +401,7 @@ class FindRoomScreen(ModalScreen[dict | None]):
         search=None,
         on_room_added=None,
         free_busy=None,
+        me: str = "",
     ) -> None:
         super().__init__()
         self._rooms = list(rooms)
@@ -385,7 +409,12 @@ class FindRoomScreen(ModalScreen[dict | None]):
         self._search = search
         self._on_room_added = on_room_added
         self._free_busy = free_busy
-        self.attendees: list[str] = []
+        # Your own address: always the first row above the rooms (with your
+        # free/busy), never removable, and not in "attendees" (you're the
+        # organiser). "": not known, no row.
+        self._me = me
+        self.attendees: list[str] = []  # the people to invite, without you
+        self._names: dict[str, str] = {}  # address (casefolded) -> name, from lookups
         # (day, address casefolded) -> RoomAvailability; None while being looked up
         self._people: dict[tuple[date, str], RoomAvailability | None] = {}
         self._now_fixed = now is not None  # tests pin "now"; otherwise r refreshes it
@@ -472,7 +501,7 @@ class FindRoomScreen(ModalScreen[dict | None]):
         # flickers; room to type an address in the new row.
         names = (
             [r.room.name for r in result.rooms]
-            + [f"👤 {e} " for e in self.attendees]
+            + [f"👤 {self._attendee_label(e)} " for e in self._people_rows()]
             + ["Attendees"]
         )
         width = max(len(n) for n in names) + 1
@@ -486,18 +515,19 @@ class FindRoomScreen(ModalScreen[dict | None]):
         self._kinds, self._painted = [], set()
         blank = [""] * len(self._slots)
         # Attendees on top, under their own header, pinned while the rooms scroll.
-        if self.attendees or grid.editing is not None:
+        people = self._people_rows()  # you first, then the attendees
+        if people or grid.editing is not None:
             self._fetch_people(
                 result.day,
-                [e for e in self.attendees if (result.day, e.casefold()) not in self._people],
+                [e for e in people if (result.day, e.casefold()) not in self._people],
             )
             self._kinds.append(None)
             grid.add_row(Text("Attendees", style="bold"), *blank, key=PEOPLE_HEADER)
-            for email in self.attendees:
+            for email in people:
                 kinds = self._row_kinds(self._person(email, result.day))
                 self._kinds.append(kinds)
                 grid.add_row(
-                    Text(f"👤 {email}", style="italic"),
+                    Text(f"👤 {self._attendee_label(email)}", style="italic"),
                     *(CELL[k] for k in kinds),
                     key=PERSON_PREFIX + email,
                 )
@@ -609,7 +639,51 @@ class FindRoomScreen(ModalScreen[dict | None]):
         else:
             grid.cancel_visual()
             self._show(self._shown)
-        self._set_status("Type the attendee's address — Enter to add, Esc to cancel")
+        self._set_status(EDIT_STATUS)
+
+    def on_room_grid_lookup_requested(self, event: RoomGrid.LookupRequested) -> None:
+        """Tab / Ctrl+Space while typing an attendee: look the name up
+        (`look_up_person`) and add the person meant, as Enter adds an
+        address.
+
+        Parameters
+        ----------
+        event : RoomGrid.LookupRequested
+            The text to look up.
+
+        Returns
+        -------
+        None
+        """
+        grid = self.query_one(RoomGrid)
+
+        def add(person: tuple[str, str], in_directory: bool) -> None:
+            name, email = person
+            if name and name != email:
+                self._names[email.casefold()] = name
+            grid.editing = None
+            grid.focus()
+            self._add_attendees(email)
+
+        self.look_up_person(event.query, add)
+
+    def _attendee_label(self, email: str) -> str:
+        """An attendee as shown in the grid: "Name <address>" when a lookup
+        gave the name, else the address.
+
+        Parameters
+        ----------
+        email : str
+            The attendee's address.
+
+        Returns
+        -------
+        str
+            The label.
+        """
+        if self._is_me(email):
+            return f"{email} (you)"
+        return format_person(self._names.get(email.casefold(), ""), email)
 
     def on_room_grid_edit_done(self, event: RoomGrid.EditDone) -> None:
         if event.text and event.text.strip():
@@ -624,12 +698,42 @@ class FindRoomScreen(ModalScreen[dict | None]):
         if person is None:
             self.app.bell()
             return
+        if self._is_me(person[0]):
+            self.app.bell()
+            self._set_status("That's you, the organiser — you can't be taken off")
+            return
         self.attendees.remove(person[0])
         if self._shown is not None:
             self._show(self._shown)
 
+    def _is_me(self, email: str) -> bool:
+        """Whether this address is yours (the organiser's).
+
+        Parameters
+        ----------
+        email : str
+            An address.
+
+        Returns
+        -------
+        bool
+            True if it's `me` (ignoring case).
+        """
+        return bool(self._me) and email.casefold() == self._me.casefold()
+
+    def _people_rows(self) -> list[str]:
+        """The addresses with a row above the rooms: you first (when known),
+        then the attendees.
+
+        Returns
+        -------
+        list of str
+            The addresses, in order.
+        """
+        return ([self._me] if self._me else []) + list(self.attendees)
+
     def _add_attendees(self, text: str) -> None:
-        known = {e.casefold() for e in self.attendees}
+        known = {e.casefold() for e in self._people_rows()}
         for email in split_addresses(text):
             if email.casefold() not in known:
                 self.attendees.append(email)
@@ -640,10 +744,10 @@ class FindRoomScreen(ModalScreen[dict | None]):
     def _people_note(self, start: datetime, end: datetime) -> str:
         """' · busy: boss@x (14:00–14:30)' — the attendees for [start, end),
         added to what the status line says about a room."""
-        if not self.attendees:
+        if not self._people_rows():
             return ""
         busy, unsure = [], []
-        for email in self.attendees:
+        for email in self._people_rows():
             r = self._person(email, start.date())
             if r is None or r.error:
                 unsure.append(email)
@@ -731,15 +835,16 @@ class FindRoomScreen(ModalScreen[dict | None]):
     def _person_cell(self, any_column: bool = False) -> tuple[str, datetime | None] | None:
         """(attendee, slot) under the cursor, if it's on an attendee's row
         (with `any_column`, also on the name column: slot None)."""
-        if self._shown is None or not self.attendees:
+        people = self._people_rows()
+        if self._shown is None or not people:
             return None
         row, col = self.query_one(RoomGrid).cursor_coordinate
         i = row - 1  # under the "Attendees" header
-        if not (0 <= i < len(self.attendees)) or col - 1 >= len(self._slots):
+        if not (0 <= i < len(people)) or col - 1 >= len(self._slots):
             return None
         if col == 0:
-            return (self.attendees[i], None) if any_column else None
-        return self.attendees[i], self._slots[col - 1]
+            return (people[i], None) if any_column else None
+        return people[i], self._slots[col - 1]
 
     def _describe_person(self, email: str, start: datetime, duration: timedelta | None) -> None:
         end = start + (duration or SLOT)
@@ -755,7 +860,7 @@ class FindRoomScreen(ModalScreen[dict | None]):
 
     def _describe_cursor(self) -> None:
         if self.query_one(RoomGrid).editing is not None:
-            self._set_status("Type the attendee's address — Enter to add, Esc to cancel")
+            self._set_status(EDIT_STATUS)
             return
         if self.query_one(RoomGrid).anchor is not None:
             self._describe_selection()
@@ -765,6 +870,9 @@ class FindRoomScreen(ModalScreen[dict | None]):
         person = self._person_cell()
         if person is not None:
             self._describe_person(*person, duration)
+            return
+        if cell is None and self._shown is not None and not self._shown.rooms:
+            self._set_status("No rooms in your list yet — press / to find one")
             return
         if cell is None:
             self._set_status("Move onto a time slot (w/b or ←/→) and press Enter to book")
@@ -807,6 +915,7 @@ class FindRoomScreen(ModalScreen[dict | None]):
                     "start": start,
                     "end": end,
                     "attendees": list(self.attendees),
+                    "attendee_names": dict(self._names),
                 }
             )
             return
@@ -828,6 +937,7 @@ class FindRoomScreen(ModalScreen[dict | None]):
                 "start": start,
                 "end": start + duration,
                 "attendees": list(self.attendees),
+                "attendee_names": dict(self._names),
             }
         )
 

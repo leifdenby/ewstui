@@ -901,7 +901,10 @@ deletes it).
 
 The new-event screen has Attendees (addresses, comma separated) and
 Notes fields: with Ctrl+S the attendees get an invitation from Exchange
-and the notes become the event's text.
+and the notes become the event's text. As in an email's To / Cc, type a
+name in Attendees and press Tab (or Ctrl+Space) to look it up in your
+address book and the directory: the person is added to the list (pick
+one if several match).
 
 **Several at once** (`V`): starts a selection at the current email;
 `j`/`k` grow or shrink it (selected rows are highlighted, and the
@@ -986,7 +989,14 @@ all selected rooms for that span in one invite (it refuses if any
 selected cell is busy, and says which), `v`/`Esc` cancels the
 selection. Saving the event invites the room(s) as resources, and each
 room's booking assistant accepts or declines it
-(check your calendar/inbox for its reply). List the rooms in the config
+(check your calendar/inbox for its reply). Above the rooms you always
+have your own row, with your free/busy for the day (you're the
+organiser, so it can't be removed and you aren't invited to your own
+meeting). `a` adds an attendee as a row
+below yours, with their free/busy for the day: type the address and
+Enter, or a name and Tab (Ctrl+Space) to look it up as in an email's To
+/ Cc; `x` takes the one under the cursor off again. They're carried into
+the new event when you book. List the rooms in the config
 file, by name or as plain addresses:
 
 ```toml
