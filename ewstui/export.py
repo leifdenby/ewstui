@@ -1093,7 +1093,10 @@ def export_search(
 
 
 def find_messages(
-    client, message_ids: list[str], thread: bool = False
+    client,
+    message_ids: list[str],
+    thread: bool = False,
+    skip_thread_folder_ids: frozenset[str] = frozenset(),
 ) -> list[tuple[MessageSummary, str, str]]:
     """Look up emails by Internet Message-ID, optionally with their whole threads.
 
@@ -1105,6 +1108,9 @@ def find_messages(
         Internet Message-IDs (``<...@host>``), as ``ewstui search`` prints them.
     thread : bool
         Also include every email in each one's conversation, in any folder.
+    skip_thread_folder_ids : frozenset[str]
+        With `thread`: leave out the conversation's emails in these folders
+        (e.g. Sent Items). The emails asked for are found wherever they are.
 
     Returns
     -------
@@ -1128,7 +1134,8 @@ def find_messages(
         found.setdefault(detail.id, (detail, where.folder_id, names.get(where.folder_id, "?")))
         if thread and detail.conversation_id:
             for m in client.find_conversation(detail.conversation_id):
-                found.setdefault(m.id, (m, m.folder_id, names.get(m.folder_id, "?")))
+                if m.folder_id not in skip_thread_folder_ids:
+                    found.setdefault(m.id, (m, m.folder_id, names.get(m.folder_id, "?")))
     if missing:
         raise ExportError(f"not found in the mailbox: {', '.join(missing)}")
     return list(found.values())

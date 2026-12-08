@@ -8,6 +8,24 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ewstui folders --create PATH` creates a mail folder, and any missing
+  parent folders as `mkdir -p` would, printing each one created (or that
+  it exists already). The path's top-level folder must exist (a new
+  top-level folder is created on its own), and nothing is created under
+  Calendar, Contacts or Tasks. `--dry-run` prints what would be created.
+  [\#36](https://github.com/leifdenby/ewstui/pull/36), @leifdenby
+- `ewstui move --message ID [--message ID ...] --to PATH` moves emails,
+  by the Message-ID `ewstui search` prints, from whatever folder they are
+  in, printing each with the folder it came from. `--thread` moves the
+  rest of each conversation too (your own emails stay in Sent Items
+  unless `--include-sent`), `--create` creates PATH first, and
+  `--dry-run` changes nothing. An LLM agent started with `C` is told it
+  can file emails this way.
+  [\#36](https://github.com/leifdenby/ewstui/pull/36), @leifdenby
+- The `m` folder picker ends with **New folder…**: type a path (it
+  starts from the highlighted folder's path plus `/`) to create that
+  folder and move the email(s) there. The folder pane shows it at once.
+  [\#36](https://github.com/leifdenby/ewstui/pull/36), @leifdenby
 - Attendees can be looked up by name like an email's To / Cc, both in
   the new-event screen and in the room finder (after `a`): type a name
   and press Tab (or Ctrl+Space) to find the person in your address book

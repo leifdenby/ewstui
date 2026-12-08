@@ -9,7 +9,16 @@ from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
 from ewstui.ews_client import FolderSummary
-from ewstui.folder_picker import MoveToFolderScreen, folder_paths, fuzzy_score, rank
+from ewstui.folder_picker import (
+    NEW_FOLDER_LABEL,
+    MoveToFolderScreen,
+    NewFolder,
+    NewFolderScreen,
+    folder_paths,
+    fuzzy_score,
+    rank,
+)
+from ewstui.widgets.folder_list import FolderList
 from ewstui.widgets.message_table import MessageTable
 
 
@@ -221,3 +230,107 @@ async def test_removing_the_last_row_selects_the_new_last(tmp_path):
         await pilot.press("G", "d")
         await pilot.pause()
         assert table._current_message_id() == "m3"
+
+
+# -- "New folder…" in the picker ------------------------------------------------------
+
+
+async def test_new_folder_entry_is_listed_last_and_prefills_the_highlighted_path(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(120, 40)) as pilot:
+        screen, results = await open_picker(app, pilot)
+        rows = screen.query_one("#move-results", ListView)
+        assert len(rows.children) == len(shown(screen)) + 1
+        assert NEW_FOLDER_LABEL in str(rows.children[-1].query_one("Label").render())
+        await pilot.press(*"prew")  # Indbakke/Projects/EWS first
+        await pilot.pause()
+        await pilot.press("down")  # past the last match: "New folder…"
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, NewFolderScreen)
+        path_input = app.screen.query_one("#new-folder-path", Input)
+        assert path_input.value == "Indbakke/Projects/EWS/"
+        await pilot.press(*"PreCoD", "enter")
+        await pilot.pause()
+    assert results == [NewFolder("Indbakke/Projects/EWS/PreCoD")]
+
+
+async def test_new_folder_prompt_escape_keeps_the_picker_open(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(120, 40)) as pilot:
+        screen, results = await open_picker(app, pilot)
+        await pilot.press(*"zzzz", "enter")  # no match: Enter doesn't pick "New folder…"
+        await pilot.pause()
+        assert app.screen is screen
+        await pilot.press("down", "enter")  # ...but ↓ reaches it
+        await pilot.pause()
+        assert isinstance(app.screen, NewFolderScreen)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.screen is screen and results == []
+
+
+async def test_m_new_folder_creates_it_moves_there_and_lists_it(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("j", "m")  # m2
+        await pilot.pause()
+        await pilot.press(*"arch")
+        await pilot.pause()
+        await pilot.press("ctrl+n")  # Archive is the only match: next is "New folder…"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.screen.query_one("#new-folder-path", Input).value == "Archive/"
+        await pilot.press(*"Projects/PreCoD", "enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        paths = folder_paths(app.query_one("#folders", FolderList).folders)
+        by_path = {p: fid for fid, p in paths.items()}
+        assert "Archive/Projects" in by_path and "Archive/Projects/PreCoD" in by_path
+        assert inbox_ids(app) == ["m1", "m3", "m4"]
+        moved = app.mail_client.list_messages(by_path["Archive/Projects/PreCoD"])
+        assert [m.id for m in moved] == ["m2"]
+
+
+async def test_bulk_move_to_a_new_folder(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("j", "V", "j", "m")  # m2 + m3
+        await pilot.pause()
+        assert isinstance(app.screen, MoveToFolderScreen)
+        app.screen.ask_new_folder_path()
+        await pilot.pause()
+        app.screen.query_one("#new-folder-path", Input).value = "Filed"
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        filed = next(f for f in app.mail_client.list_folders() if f.name == "Filed")
+        assert [m.id for m in app.mail_client.list_messages(filed.id)] == ["m2", "m3"]
+        assert inbox_ids(app) == ["m1", "m4"]
+
+
+async def test_new_folder_failure_is_reported_and_nothing_moves(tmp_path):
+    app = make_app(tmp_path)
+    seen = []
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        original = app.notify
+        app.notify = lambda msg, **kw: (seen.append(msg), original(msg, **kw))
+        await pilot.press("m")
+        await pilot.pause()
+        app.screen.ask_new_folder_path()
+        await pilot.pause()
+        app.screen.query_one("#new-folder-path", Input).value = "Calendar/Trips"
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert inbox_ids(app) == ["m1", "m2", "m3", "m4"]
+    assert any("Couldn't create Calendar/Trips" in m for m in seen)

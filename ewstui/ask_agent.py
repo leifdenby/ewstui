@@ -168,6 +168,12 @@ You can act on my mailbox with ewstui's command line, `{ewstui}`:
   `{ewstui} contacts` looks people up; each has -h.
 - `{ewstui} calendar add` adds an event to my calendar (see its -h; try --dry-run first).
   Only add --send-invites if I asked you to invite people.
+- `{ewstui} folders` lists my mail folders, and `{ewstui} folders --create PATH` creates one
+  (with any missing parent folders), e.g. `{ewstui} folders --create "Projects/New project"`.
+- `{ewstui} move --message ID [--message ID ...] --to PATH` files emails (by the Message-ID
+  `{ewstui} search` prints) into a folder, from wherever they are; `--thread` moves the
+  rest of each conversation too, `--create` creates the folder first. Try --dry-run first,
+  and only file emails if I asked you to.
 """
 
 
