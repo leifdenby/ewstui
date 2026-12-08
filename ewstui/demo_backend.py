@@ -412,6 +412,55 @@ class DemoMailClient:
     def list_folders(self) -> list[FolderSummary]:
         return list(self._folders)
 
+    def create_folder(self, parent_id: str | None, name: str) -> FolderSummary:
+        """Create a mail folder (like the live client).
+
+        Parameters
+        ----------
+        parent_id : str or None
+            The folder to create it in; None for a new top-level folder.
+        name : str
+            The new folder's name.
+
+        Returns
+        -------
+        FolderSummary
+            The new folder, listed after its parent's other subfolders.
+
+        Raises
+        ------
+        mail_folders.FolderError
+            If a folder with that name is already there.
+        KeyError
+            If there's no folder `parent_id`.
+        """
+        from .mail_folders import FolderError
+
+        if parent_id is None:
+            depth, start = 0, 0
+        else:
+            ids = [f.id for f in self._folders]
+            if parent_id not in ids:
+                raise KeyError(f"no such folder: {parent_id}")
+            start = ids.index(parent_id) + 1
+            depth = self._folders[start - 1].depth + 1
+        end = start  # past the parent's subtree (the end of the list, at top level)
+        while end < len(self._folders) and self._folders[end].depth >= depth:
+            sibling = self._folders[end]
+            if sibling.depth == depth and sibling.name.casefold() == name.casefold():
+                raise FolderError(f"there's already a folder {name!r} there")
+            end += 1
+        folder = FolderSummary(
+            id=f"folder-{len(self._folders) + 1}",
+            name=name,
+            total_count=0,
+            unread_count=0,
+            depth=depth,
+            parent_id=parent_id,
+        )
+        self._folders.insert(end, folder)
+        return folder
+
     def find_message(
         self, internet_message_id: str, hint_folder_id: str | None = None
     ) -> MovedMessage | None:

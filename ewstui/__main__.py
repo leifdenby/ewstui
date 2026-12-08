@@ -18,6 +18,8 @@ def main(argv: list[str] | None = None) -> int:
         return _search(argv[1:])
     if argv[:1] == ["folders"]:
         return _folders(argv[1:])
+    if argv[:1] == ["move"]:
+        return _move(argv[1:])
     if argv[:1] == ["calendar"]:
         return _calendar(argv[1:])
     if argv[:1] == ["draft"]:
@@ -400,7 +402,9 @@ def _export(argv: list[str]) -> int:
 def _folders(argv: list[str]) -> int:
     """`ewstui folders [--filter TEXT] [--json]`: every mail folder's path
     with its total and unread counts, spelled as `ewstui export FOLDER`
-    takes it. Any other options are the usual connection/account ones.
+    takes it. `ewstui folders --create PATH [--dry-run]` creates a folder
+    (and its missing parents) instead. Any other options are the usual
+    connection/account ones.
 
     Parameters
     ----------
@@ -410,19 +414,22 @@ def _folders(argv: list[str]) -> int:
     Returns
     -------
     int
-        Exit code: 0, or 1 if the connection failed.
+        Exit code: 0 (also if the folder to create exists already), or 1 if
+        the connection failed or the folder can't be created.
     """
     import argparse
     import json
 
-    from . import export
+    from . import cli_move, export, mail_folders
 
     p = argparse.ArgumentParser(
         prog="ewstui folders",
-        usage="ewstui folders [--filter TEXT] [--hidden] [--json] [options]",
+        usage="ewstui folders [--filter TEXT] [--hidden] [--json] [options]\n"
+        "       ewstui folders --create PATH [--dry-run] [options]",
         description="List the mail folders: total and unread emails, then the folder's path as `ewstui export "
         "FOLDER` and `ewstui search --folder` take it. Counts are of the folder itself, not its subfolders. "
-        "Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
+        "With --create, create a folder instead. Connection options (--account, --email, --auth, ...) are as "
+        "for ewstui itself.",
     )
     p.add_argument(
         "--filter", metavar="TEXT", help="Only folders whose path contains TEXT (any case)"
@@ -433,14 +440,38 @@ def _folders(argv: list[str]) -> int:
         help="Also list the folders hidden by default (Sync Issues, Conversation History, ...)",
     )
     p.add_argument("--json", action="store_true", help="Print the folders as a JSON list")
+    p.add_argument(
+        "--create",
+        metavar="PATH",
+        help='Create the mail folder PATH, e.g. "Projects/0 - Proposals/PreCoD" (existing folders matched in '
+        "any case), and any missing parent folders, printing each one created. Its top-level folder must "
+        "exist, unless PATH is a single new top-level folder",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="With --create: print what would be created, create nothing",
+    )
     ns, positionals, rest = _split_positionals(p, argv)
     if positionals:
         p.error(f"unrecognized arguments: {' '.join(positionals)}")
+    if ns.dry_run and not ns.create:
+        p.error("--dry-run goes with --create")
+    if ns.create and (ns.filter or ns.hidden or ns.json):
+        p.error("--create doesn't go with --filter, --hidden or --json")
 
     opened = _open_mail_client(config_from_args(rest))
     if opened is None:
         return 1
     client, _ = opened
+    if ns.create:
+        try:
+            plan = mail_folders.create_folder_path(client, ns.create, dry_run=ns.dry_run)
+        except mail_folders.FolderError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print("\n".join(cli_move.format_plan_lines(plan, dry_run=ns.dry_run)))
+        return 0
     records = export.folder_records(client.list_folders(), include_hidden=ns.hidden, text=ns.filter)
     if ns.json:
         print(json.dumps(records, indent=2, ensure_ascii=False))
@@ -450,6 +481,94 @@ def _folders(argv: list[str]) -> int:
             print(f"{r['total']:6d} {r['unread']:6d}  {r['path']}")
     else:
         print("No folders." if not ns.filter else f"No folder path contains {ns.filter!r}.")
+    return 0
+
+
+def _move(argv: list[str]) -> int:
+    """`ewstui move --message ID [--message ID ...] [--thread] --to PATH`:
+    move emails, by Message-ID, from whatever folder they are in to a folder
+    (see cli_move.py). Any other options are the usual connection/account ones.
+
+    Parameters
+    ----------
+    argv : list[str]
+        The arguments after ``move``.
+
+    Returns
+    -------
+    int
+        Exit code: 0, or 1 if the connection failed, an email isn't found
+        or the folder isn't there (or can't be created).
+    """
+    import argparse
+
+    from . import cli_move
+
+    p = argparse.ArgumentParser(
+        prog="ewstui move",
+        usage="ewstui move --message ID [--message ID ...] [--thread [--include-sent]] --to PATH "
+        "[--create] [--dry-run] [options]",
+        description="Move emails, by their Message-ID as `ewstui search` prints them, from whatever folder they "
+        'are in to the folder PATH, e.g. "Projects/0 - Proposals/PreCoD" (any case; `ewstui folders` lists '
+        "them). Prints each email moved with the folder it was in. If any Message-ID isn't found, nothing is "
+        "moved. Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
+    )
+    p.add_argument(
+        "--message",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="Move this email (its Internet Message-ID, <...@host>); repeat for more",
+    )
+    p.add_argument("--to", metavar="PATH", help="The folder to move them to")
+    p.add_argument(
+        "--thread",
+        action="store_true",
+        help="Also move the rest of each email's conversation, from any mail folder but Drafts "
+        "and (unless --include-sent) Sent Items",
+    )
+    p.add_argument(
+        "--include-sent",
+        action="store_true",
+        help="With --thread: also move your own emails of the conversation out of Sent Items",
+    )
+    p.add_argument(
+        "--create",
+        action="store_true",
+        help="Create PATH (and any missing parent folders) first, as `ewstui folders --create` does, "
+        "if it isn't there",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print what would be created and moved; change nothing",
+    )
+    ns, positionals, rest = _split_positionals(p, argv)
+    if positionals:
+        p.error(f"unrecognized arguments: {' '.join(positionals)}")
+    if not ns.message or not ns.to:
+        p.error("give at least one --message ID and --to PATH")
+    if ns.include_sent and not ns.thread:
+        p.error("--include-sent goes with --thread")
+
+    opened = _open_mail_client(config_from_args(rest))
+    if opened is None:
+        return 1
+    client, _ = opened
+    try:
+        result = cli_move.move_emails(
+            client,
+            ns.message,
+            ns.to,
+            thread=ns.thread,
+            include_sent=ns.include_sent,
+            create=ns.create,
+            dry_run=ns.dry_run,
+        )
+    except cli_move.MoveError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print("\n".join(cli_move.format_move_lines(result, dry_run=ns.dry_run)))
     return 0
 
 

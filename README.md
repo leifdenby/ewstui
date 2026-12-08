@@ -349,7 +349,8 @@ does there.
 The agent works on your mailbox through ewstui's own command line:
 `ewstui draft` saves its reply to Drafts (it's told not to `--send`
 unless you asked it to), and `ewstui calendar`, `search` and `contacts`
-let it look things up.
+let it look things up. `ewstui folders --create` and `ewstui move` let
+it file emails into folders (it's told to do so only when you ask).
 
 ```toml
 [llm-agent]
@@ -486,6 +487,46 @@ Paths are spelled as `ewstui export FOLDER` and `ewstui search --folder`
 take them. Counts are of the folder itself, not its subfolders. Folders
 hidden by default in the folder pane (Sync Issues, Conversation History,
 ...) and their subfolders are left out unless you add `--hidden`.
+
+### Creating folders (`ewstui folders --create`)
+
+```bash
+ewstui folders --create "Projects/0 - Proposals/PreCoD"            # prints each folder created
+ewstui folders --create "projects/0 - proposals/PreCoD/Budget" --dry-run   # what would be created
+```
+
+- Like `mkdir -p`: the folders of the path that are missing are
+  created, top down. Existing folders are matched in any case, as
+  `export` and `search --folder` match them; new ones get the spelling
+  you give. If the whole path exists already, it says so and exits 0.
+- The path's top-level folder must already exist, so a typo can't start
+  a new folder tree: to make a new top-level folder, create it on its
+  own (`ewstui folders --create Projects`). Nothing is created in or
+  under Calendar, Contacts, Tasks or the like.
+
+### Moving emails (`ewstui move`)
+
+To file emails found with `ewstui search` without opening the UI:
+
+```bash
+ewstui search PreCoD --folder all          # note the Message-IDs
+ewstui move --message "<abc123@mail.example>" --message "<def456@mail.example>" \
+    --thread --to "Projects/0 - Proposals/PreCoD" --create --dry-run   # check first
+ewstui move --message "<abc123@mail.example>" --message "<def456@mail.example>" \
+    --thread --to "Projects/0 - Proposals/PreCoD" --create
+```
+
+- Each `--message` email is found in whichever folder it is in (as
+  `export --message` finds it) and moved to `--to PATH`. Each email
+  moved is printed with the folder it came from. If any Message-ID
+  isn't found, nothing is moved (or created).
+- `--thread` moves the rest of each email's conversation too, from any
+  mail folder except Drafts and Sent Items: your own emails stay in Sent
+  Items unless you add `--include-sent`. Emails already in the folder
+  are left where they are.
+- `--create` creates PATH first (and any missing parents), as
+  `folders --create` does. `--dry-run` prints what would be created and
+  moved, and changes nothing.
 
 ### Searching and exporting single emails (`ewstui search`, `export --message`)
 
@@ -939,9 +980,12 @@ Turn them off with
 cursor. Folders you've moved mail to this session are listed first,
 then the rest in folder-pane order. Start typing to fuzzy-filter by
 folder path (e.g. `prew` finds `Projects/EWS`); `↓`/`↑` or
-`Ctrl+n`/`Ctrl+p` choose, Enter moves, Esc cancels. After a move,
-delete or archive the cursor stays on the next message, and `u` puts
-the message back.
+`Ctrl+n`/`Ctrl+p` choose, Enter moves, Esc cancels. The last entry,
+**New folder…**, asks for a path to create (starting from the folder you
+had highlighted, plus `/`), creates it and any missing parent folders
+(as `ewstui folders --create` does), and moves the message(s) there.
+After a move, delete or archive the cursor stays on the next message,
+and `u` puts the message back.
 
 **Reading pane** (after `o`/`Enter` moves focus into it): `j`/`k`
 scroll a line, `Ctrl+d`/`Ctrl+u` half a page, `Ctrl+f`/`Ctrl+b` (or
@@ -1041,6 +1085,8 @@ ewstui/
   priority_store.py  Local todo.txt-backed priority list (parse/format/store)
   export.py          `ewstui export`: a folder or selected emails -> files + index.json
   cli_search.py      `ewstui search`: Exchange search over several folders, printed
+  cli_move.py        `ewstui move`: emails by Message-ID (optionally whole threads) -> a folder
+  mail_folders.py    Creating folders by path, mkdir -p style (`folders --create`, `m` -> New folder…)
   cli_draft.py       `ewstui draft`: an email from a Markdown file -> Drafts (or sent)
   cli_calendar_add.py  `ewstui calendar add`: options -> a checked event -> your calendar
   app.py             Main Textual App: three-pane mail view + calendar + priority views

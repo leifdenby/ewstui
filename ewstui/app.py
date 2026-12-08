@@ -20,13 +20,13 @@ from textual.widgets import Input, Tab, Tabs
 from textual.widgets.data_table import RowDoesNotExist
 from textual.worker import get_current_worker
 
-from . import clipboard, config_file, connection, teams
+from . import clipboard, config_file, connection, mail_folders, teams
 from .compose_markdown import convert_html_to_markdown
 from .config import Config
 from .event_detail import EventDetailScreen, build_meeting_info
 from .event_panel import EventFromEmailPanel
 from .ews_client import CalendarClient, EventDetail, MailClient, MovedMessage
-from .folder_picker import MoveToFolderScreen
+from .folder_picker import MoveToFolderScreen, NewFolder
 from .invites import when_text
 from .keymap import INVITE_HINTS, STATUS_HINTS
 from .links import LinkPickerScreen, extract_links, open_link
@@ -1763,13 +1763,70 @@ class EwstuiApp(App):
             return
         folders = self.query_one("#folders", FolderList).folders
 
-        def _move(dest_id: str | None) -> None:
-            if dest_id is not None:
+        def _move(dest_id: str | NewFolder | None) -> None:
+            if isinstance(dest_id, NewFolder):
+                self._create_folder_then(
+                    dest_id.path,
+                    functools.partial(self._start_single, "move", event.message_id),
+                )
+            elif dest_id is not None:
                 self._start_single("move", event.message_id, dest_id=dest_id)
 
         self.push_screen(
             MoveToFolderScreen(item[2], folders, self._recent_move_targets, item[1]), _move
         )
+
+    @work(thread=True, group="create-folder")
+    def _create_folder_then(self, path: str, then) -> None:
+        """Create a folder path's missing folders ("New folder…" in the `m`
+        picker) off the UI thread, then refresh the folder pane and call
+        `then` with the folder's id there (to move the email(s) to it).
+
+        Parameters
+        ----------
+        path : str
+            The folder's path (existing folders matched in any case).
+        then : callable
+            Called on the UI thread with ``dest_id=`` the folder's id.
+        """
+        try:
+            plan = mail_folders.create_folder_path(self.mail_client, path)
+            folders = self.mail_client.list_folders()
+        except Exception as e:  # noqa: BLE001 - surface any EWS error to the user
+            log.warning("creating folder %r failed", path, exc_info=True)
+            self.call_from_thread(
+                self.notify, f"Couldn't create {path}: {e}", severity="error", timeout=10
+            )
+            return
+        self.call_from_thread(self._apply_created_folder, plan, folders, then)
+
+    def _apply_created_folder(self, plan: mail_folders.FolderPlan, folders: list, then) -> None:
+        """Show a newly created folder in the folder pane, then go on.
+
+        Parameters
+        ----------
+        plan : mail_folders.FolderPlan
+            From ``create_folder_path``.
+        folders : list[FolderSummary]
+            The mail folders, listed after creating it.
+        then : callable
+            Called with ``dest_id=`` the folder's id.
+        """
+        folder_list = self.query_one("#folders", FolderList)
+        highlighted = folder_list.highlighted_folder_id()
+        folder_list.set_folders(folders)
+        if highlighted:
+            folder_list.highlight_folder(highlighted)
+        for f in folders:  # (so the next refresh doesn't take them for new mail)
+            self._folder_unread.setdefault(f.id, f.unread_count)
+        dest = mail_folders.find_created_folder(plan)
+        self.notify(
+            f"Created folder {plan.path}"
+            if plan.created
+            else f"Folder exists already: {plan.path}",
+            timeout=3,
+        )
+        then(dest_id=dest.id)
 
     def _single_item(self, message_id: str) -> tuple[str, str, str] | None:
         """(message id, its folder, subject) for one listed message; the
@@ -1828,8 +1885,13 @@ class EwstuiApp(App):
         if event.action == "move":
             folders = self.query_one("#folders", FolderList).folders
 
-            def _picked(dest_id: str | None) -> None:
-                if dest_id is not None:
+            def _picked(dest_id: str | NewFolder | None) -> None:
+                if isinstance(dest_id, NewFolder):
+                    self._create_folder_then(
+                        dest_id.path,
+                        functools.partial(self._start_bulk, "move", items, top_row),
+                    )
+                elif dest_id is not None:
                     self._start_bulk("move", items, top_row, dest_id=dest_id)
 
             self.push_screen(

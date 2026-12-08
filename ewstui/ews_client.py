@@ -1001,6 +1001,60 @@ class MailClient:
         item.move(dest)
         return MovedMessage(folder_id=dest.id, message_id=item.id)
 
+    def create_folder(self, parent_id: str | None, name: str) -> FolderSummary:
+        """Create a mail folder.
+
+        Not retried on a dead connection: the first attempt may have
+        created the folder before the connection dropped.
+
+        Parameters
+        ----------
+        parent_id : str or None
+            The mail folder to create it in; None for the mailbox root
+            ("Top of Information Store"), i.e. a new top-level folder.
+        name : str
+            The new folder's name.
+
+        Returns
+        -------
+        FolderSummary
+            The new folder (empty), at its depth below the mailbox root.
+
+        Raises
+        ------
+        mail_folders.FolderError
+            If the parent isn't a mail folder (Calendar, Contacts, ...) or
+            a folder of any kind with that name is already there.
+        KeyError
+            If there's no folder `parent_id`.
+        """
+        from exchangelib.folders import Folder
+
+        from .mail_folders import FolderError
+
+        root = self.account.msg_folder_root
+        parent = root if parent_id is None else self._folder_by_id(parent_id)
+        if parent_id is not None and not _is_mail_folder(parent):
+            raise FolderError(f"{parent.name!r} is not a mail folder")
+        taken = {(c.name or "").strip().casefold(): c for c in parent.children}
+        if name.strip().casefold() in taken:
+            raise FolderError(f"{parent.name!r} already has a folder {name!r}")
+        folder = Folder(parent=parent, name=name, folder_class="IPF.Note")
+        folder.save()
+        self.account.root.clear_cache()  # so the next listing has it
+        depth, up = 0, parent
+        while up is not None and up.id != root.id:
+            depth += 1
+            up = up.parent
+        return FolderSummary(
+            id=folder.id,
+            name=name,
+            total_count=0,
+            unread_count=0,
+            depth=depth,
+            parent_id=parent_id,
+        )
+
     def delete_message(self, folder_id: str, message_id: str) -> MovedMessage | None:
         """Move to Deleted Items and return its new location there, so
         the delete can be undone. Deleting from Deleted Items itself

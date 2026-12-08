@@ -107,7 +107,8 @@ class Config:
 SUBCOMMANDS = {
     "export": "copy a mail folder, or selected emails, to text files + index.json",
     "search": "search the mailbox; prints Message-IDs for `export --message`, or --export the hits",
-    "folders": "list the mail folders' paths with total and unread counts",
+    "folders": "list the mail folders' paths with total and unread counts, or --create one",
+    "move": "move emails (by Message-ID, optionally whole threads) to a folder",
     "calendar": "list your calendar events for a date range, or `calendar add` one",
     "draft": "save a Markdown email to Drafts, or --send it (new, reply or forward)",
     "contacts": "sync or search your address book (contacts.toml)",

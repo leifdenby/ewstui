@@ -26,7 +26,7 @@ MAIL_KEYS = [
     ("f", "forward (with its attachments)"),
     ("d", "delete (to Deleted Items)"),
     ("A", "archive"),
-    ("m", "move to folder (type to filter)"),
+    ("m", "move to folder (type to filter; last entry: New folder…)"),
     ("Space", "toggle read / unread"),
     ("t", "thread view on / off"),
     ("{ / }", "previous / next date group (Today, Yesterday, ...)"),

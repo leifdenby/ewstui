@@ -1,10 +1,13 @@
 """
 "Move to folder" picker (`m` in the message list): recently used folders
 first, then the rest in folder-pane order; typing narrows and ranks the
-list with an fzf-style fuzzy match on each folder's full path.
+list with an fzf-style fuzzy match on each folder's full path. Its last
+entry, "New folder…", asks for the path of a folder to create and move to.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -15,6 +18,7 @@ from textual.widgets import Input, Label, ListItem, ListView
 
 from .ews_client import FolderSummary
 
+NEW_FOLDER_LABEL = "New folder…"
 SEPARATORS = "/ -_."
 WORD_START_BONUS = 8
 CONSECUTIVE_BONUS = 5
@@ -98,8 +102,84 @@ def rank(
     return [(f, paths[f.id]) for _, f in scored]
 
 
-class MoveToFolderScreen(ModalScreen[str | None]):
-    """Dismisses with the chosen folder id, or None.
+@dataclass(frozen=True)
+class NewFolder:
+    """The picker's answer when "New folder…" was chosen: create the
+    folder at `path` (and any missing parents), then move there."""
+
+    path: str
+
+
+class NewFolderScreen(ModalScreen[str | None]):
+    """Asks for the path of a folder to create. Dismisses with the path
+    (None if empty or cancelled)."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    DEFAULT_CSS = """
+    NewFolderScreen {
+        align: center middle;
+    }
+    #new-folder-box {
+        width: 70%;
+        height: auto;
+        border: round $accent;
+        padding: 1 2;
+        background: $surface;
+    }
+    #new-folder-help {
+        color: $text-muted;
+        margin-top: 1;
+    }
+    """
+
+    def __init__(self, prefill: str) -> None:
+        super().__init__()
+        self._prefill = prefill
+
+    def compose(self) -> ComposeResult:
+        """Lay out the prompt: a label, the path input and a help line.
+
+        Returns
+        -------
+        ComposeResult
+            The widgets.
+        """
+        with Vertical(id="new-folder-box"):
+            yield Label("New folder (its path; missing parent folders are created too):")
+            yield Input(
+                value=self._prefill, placeholder="e.g. Projects/New project", id="new-folder-path"
+            )
+            yield Label(
+                "Enter: create it and move there · Esc: cancel", id="new-folder-help", markup=False
+            )
+
+    def on_mount(self) -> None:
+        """Focus the path input, with the cursor at its end."""
+        path_input = self.query_one("#new-folder-path", Input)
+        path_input.focus()
+        path_input.cursor_position = len(path_input.value)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Answer with the path typed (None if it's empty).
+
+        Parameters
+        ----------
+        event : Input.Submitted
+            Enter in the path input.
+        """
+        event.stop()
+        path = event.value.strip().strip("/").strip()
+        self.dismiss(path or None)
+
+    def action_cancel(self) -> None:
+        """Answer None: create nothing."""
+        self.dismiss(None)
+
+
+class MoveToFolderScreen(ModalScreen[str | NewFolder | None]):
+    """Dismisses with the chosen folder id, a NewFolder (from "New
+    folder…"), or None.
 
     Letters go to the search box, so the list moves with ↓/↑ or
     Ctrl+n/Ctrl+p (Ctrl+k is the input's delete-to-end-of-line).
@@ -148,6 +228,7 @@ class MoveToFolderScreen(ModalScreen[str | None]):
         self._recent_ids = recent_ids
         self._current = current_id
         self._shown: list[tuple[FolderSummary, str]] = []
+        self._last_path = ""  # the folder highlighted last: "New folder…" starts from it
 
     def compose(self) -> ComposeResult:
         with Vertical(id="move-box"):
@@ -176,15 +257,27 @@ class MoveToFolderScreen(ModalScreen[str | None]):
             if folder.id in self._recent and not query.strip():
                 label.append("  recent", style="italic dim")
             results.append(ListItem(Label(label)))
-        if self._shown:
+        results.append(ListItem(Label(Text(NEW_FOLDER_LABEL, style="italic"))))
+        if self._shown:  # (with no match, Enter doesn't pick "New folder…" by accident)
             results.index = 0
+            self._last_path = self._shown[0][1]
+
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        """Remember the folder highlighted, for "New folder…" to start from.
+
+        Parameters
+        ----------
+        event : ListView.Highlighted
+            The cursor moved in the list.
+        """
+        index = self.query_one("#move-results", ListView).index
+        if index is not None and index < len(self._shown):
+            self._last_path = self._shown[index][1]
 
     def action_cursor(self, step: int) -> None:
         results = self.query_one("#move-results", ListView)
-        if not self._shown:
-            return
         index = 0 if results.index is None else results.index + step
-        results.index = max(0, min(index, len(self._shown) - 1))
+        results.index = max(0, min(index, len(self._shown)))  # the last row is "New folder…"
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self._choose()
@@ -194,10 +287,24 @@ class MoveToFolderScreen(ModalScreen[str | None]):
 
     def _choose(self) -> None:
         index = self.query_one("#move-results", ListView).index
-        if not self._shown or index is None:
+        if index is None:
             self.app.bell()
             return
+        if index >= len(self._shown):
+            self.ask_new_folder_path()
+            return
         self.dismiss(self._shown[index][0].id)
+
+    def ask_new_folder_path(self) -> None:
+        """Ask for the new folder's path, starting from the folder highlighted
+        last plus ``/``; answer with a NewFolder once one is given."""
+        prefill = f"{self._last_path}/" if self._last_path else ""
+
+        def _answer(path: str | None) -> None:
+            if path:
+                self.dismiss(NewFolder(path))
+
+        self.app.push_screen(NewFolderScreen(prefill), _answer)
 
     def action_cancel(self) -> None:
         self.dismiss(None)
