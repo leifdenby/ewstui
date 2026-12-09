@@ -13,7 +13,9 @@ numbers [Semantic Versioning](https://semver.org/).
   Ctrl+S sends them invitations (empty the field for an event in your
   calendar only). Ctrl+R opens the room finder from the panel, with
   them as attendees, and the room and time picked there are booked with
-  the meeting. @leifdenby
+  the meeting. A meeting's notes start as a short "Re: <subject>" rather
+  than the whole email, and Ctrl+E edits them.
+  [\#41](https://github.com/leifdenby/ewstui/pull/41), @leifdenby
 - Attendees can be looked up by name like an email's To / Cc, both in
   the new-event screen and in the room finder (after `a`): type a name
   and press Tab (or Ctrl+Space) to find the person in your address book

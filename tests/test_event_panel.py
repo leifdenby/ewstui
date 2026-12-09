@@ -140,7 +140,8 @@ async def test_pick_another_day_and_create(tmp_path):
     app = make_app(tmp_path)
     workshop = date.today() + timedelta(days=18)
     async with app.run_test(size=(160, 45)) as pilot:
-        await open_panel(app, pilot)
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""  # a save-the-date: your calendar only
         await pilot.press("n")  # the next date from the email: the dinner
         await pilot.press("l", "h", "j", "k")  # and around the calendar, ending where it started
         await pilot.press("ctrl+s")
@@ -182,6 +183,7 @@ async def test_timed_event_over_selected_days(tmp_path):
     workshop = date.today() + timedelta(days=18)
     async with app.run_test(size=(160, 45)) as pilot:
         panel = await open_panel(app, pilot)  # 10:00–16:00 from the email
+        panel.query_one("#ev-attendees").value = ""  # your calendar only: the whole email
         await pilot.press("v", "l", "l")
         await pilot.pause()
         picker = panel.query_one(DatePicker)
@@ -401,3 +403,80 @@ async def test_typing_over_the_room_unbooks_it(tmp_path):
         panel.query_one("#ev-location").value = "Café downstairs"
         await pilot.pause()
         assert panel.values()["rooms"] == []
+
+
+# -- the event's notes (the invite's text) ------------------------------------
+
+
+def test_meeting_notes_has_one_re():
+    from ewstui.event_panel import meeting_notes
+
+    assert meeting_notes("Re: Re: SWS - Python re-impl?") == "Re: SWS - Python re-impl?"
+    assert meeting_notes("Planning") == "Re: Planning"
+
+
+async def test_a_meeting_gets_short_notes_not_the_whole_email(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)  # friend@ invited
+        assert "Re: Save the date: Autumn ML workshop" in str(panel.query_one("#ev-notes").render())
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    assert app.calendar_client.last_created_body == "Re: Save the date: Autumn ML workshop"
+
+
+async def test_calendar_only_keeps_the_email_text(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""
+        await pilot.pause()
+        assert "the email's text" in str(panel.query_one("#ev-notes").render())
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    body = app.calendar_client.last_created_body
+    assert body.startswith("From the email “Save the date: Autumn ML workshop”")
+    assert body.endswith("A proper invite follows later.\n")
+
+
+async def test_ctrl_e_edits_the_notes(tmp_path):
+    from ewstui.event_panel import NotesEditor
+    from ewstui.widgets.vim_text_area import VimTextArea
+
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-location").focus()  # Ctrl+E from inside a field too
+        await pilot.press("ctrl+e")
+        await pilot.pause()
+        editor = app.screen
+        assert isinstance(editor, NotesEditor)
+        area = editor.query_one(VimTextArea)
+        assert area.text == "Re: Save the date: Autumn ML workshop"
+        area.text = "Let's go through SWS.\n\nAgenda:\n- Fortran code\n- RMSE"
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert app.screen.query(EventFromEmailPanel)
+        assert "Agenda:" in str(panel.query_one("#ev-notes").render())
+        # Discarding a second edit keeps the first.
+        await pilot.press("ctrl+e")
+        await pilot.pause()
+        app.screen.query_one(VimTextArea).text = "nope"
+        await pilot.press("escape", ":", "q", "!", "enter")
+        await pilot.pause()
+        assert not isinstance(app.screen, NotesEditor)
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    body = app.calendar_client.last_created_body
+    assert body == "Let's go through SWS.\n\nAgenda:\n- Fortran code\n- RMSE"
+
+
+async def test_edited_notes_are_kept_for_a_calendar_only_event(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""
+        panel._notes = "Just for me"
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    assert app.calendar_client.last_created_body == "Just for me"

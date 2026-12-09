@@ -1035,8 +1035,10 @@ class EwstuiApp(App):
             else self.screen.query_one(EventFromEmailPanel)
         )
         detail = panel.detail
-        received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
-        body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
+        body = event.values.get("notes")
+        if body is None:  # your calendar only, notes not edited: the whole email
+            received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
+            body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
         self._create_event_from_email({**event.values, "body": body})
 
     @work(thread=True, group="event-create")
@@ -1095,7 +1097,7 @@ class EwstuiApp(App):
             # rooms invited as attendees, which books them
             attendees=[*v["attendees"], *[r.email for r in v["rooms"]]] or None,
             location=v["location"],
-            content=panel.detail.body_text or "",
+            content=v["notes"] if v.get("notes") is not None else panel.detail.body_text or "",
         )
         self._close_event_panel()
 

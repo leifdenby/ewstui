@@ -14,6 +14,11 @@ invite field to start with: Ctrl+S then makes it a meeting and sends them
 invitations. Empty the field for an event in your calendar only. Ctrl+R
 opens the room finder for the chosen day, with them as attendees; the room
 (and time) picked there is booked with the meeting.
+
+The event's notes (the invite's text): for a meeting a short "Re: <the
+email's subject>", for an event in your calendar only the whole email.
+Ctrl+E edits them (a vim text box, as for writing an email); once edited,
+your text is used either way.
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.content import Content
 from textual.message import Message
+from textual.screen import ModalScreen
 from textual.widgets import Checkbox, Input, Label, Static
 
 from .dates import find_date_ranges, find_dates, find_time_range, parse_date
@@ -34,6 +40,7 @@ from .invites import COLORS, day_strip, find_clashing_events, format_clash
 from .recipients import parse_recipients, reply_recipients
 from .widgets.date_picker import DatePicker
 from .widgets.message_header import LABEL_WIDTH
+from .widgets.vim_text_area import VimTextArea
 
 _REPLY_PREFIXES = r"(?:re|fw|fwd|sv|vs|aw|wg)\s*:\s*|\[[^\]]*\]\s*"
 _PREFIXES = re.compile(rf"^\s*(?:{_REPLY_PREFIXES}|save[\s-]+the[\s-]+date\s*[:!–—-]*\s*)+", re.I)
@@ -48,6 +55,62 @@ def event_subject(email_subject: str) -> str:
         or re.sub(rf"^\s*(?:{_REPLY_PREFIXES})+", "", email_subject, flags=re.I).strip()
         or email_subject.strip()
     )
+
+
+def meeting_notes(email_subject: str) -> str:
+    """The notes a meeting made from an email starts with: "Re: <subject>"
+    (one Re:, whatever the email's subject already had)."""
+    subject = re.sub(rf"^\s*(?:{_REPLY_PREFIXES})+", "", email_subject, flags=re.I).strip()
+    return f"Re: {subject or email_subject.strip()}"
+
+
+class NotesEditor(ModalScreen[str | None]):
+    """Ctrl+E in the event panel: the event's notes in a vim text box (as
+    the body of an email). Dismisses with the text (Ctrl+S, :wq, :x) or
+    None (:q!, or :q with nothing changed)."""
+
+    BINDINGS = [Binding("ctrl+s", "save", "Save notes")]
+
+    DEFAULT_CSS = """
+    NotesEditor {
+        align: center middle;
+    }
+    NotesEditor VimTextArea {
+        width: 80%;
+        height: 60%;
+        border: round $accent;
+        border-title-align: left;
+        border-subtitle-align: right;
+    }
+    """
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self._text = text
+
+    def compose(self) -> ComposeResult:
+        area = VimTextArea(self._text, id="notes-text")
+        area.border_title = "Event notes (the invite's text)"
+        area.border_subtitle = "Ctrl+S / :wq keep · :q! discard"
+        yield area
+
+    def on_mount(self) -> None:
+        self.query_one(VimTextArea).focus()
+
+    def action_save(self) -> None:
+        self.dismiss(self.query_one(VimTextArea).text)
+
+    def on_vim_text_area_command(self, event: VimTextArea.Command) -> None:
+        if event.command in ("wq", "x", "wq!", "x!", "w"):
+            self.action_save()
+        elif event.command == "q!" or (
+            event.command == "q" and self.query_one(VimTextArea).text == self._text
+        ):
+            self.dismiss(None)
+        elif event.command == "q":
+            self.app.notify("Changed — :wq keeps it, :q! throws it away", severity="warning")
+        else:
+            self.app.notify(f"Not a command here: :{event.command} (:wq, :q!)", severity="warning")
 
 
 def chain_attendees(detail, me: str) -> list[str]:
@@ -88,6 +151,8 @@ class EventFromEmailPanel(Vertical):
         Binding("ctrl+s", "create", "Create event"),
         Binding("ctrl+t", "teams", "Schedule in Teams"),
         Binding("ctrl+r", "find_room", "Find a room"),
+        # priority: an Input's own Ctrl+E (end of line) would take it otherwise
+        Binding("ctrl+e", "edit_notes", "Edit the notes", priority=True),
         Binding("escape", "close", "Close"),
     ]
 
@@ -129,6 +194,13 @@ class EventFromEmailPanel(Vertical):
     }
     #ev-times Input {
         width: 11;
+    }
+    #ev-notes {
+        color: $text-muted;
+        max-height: 4;
+        border: round $tux-dim;
+        border-title-color: $tux-dim;
+        padding: 0 1;
     }
     #ev-day {
         margin-top: 1;
@@ -175,6 +247,7 @@ class EventFromEmailPanel(Vertical):
         self.attendees = chain_attendees(detail, me)  # invited to start with
         self.rooms: list = []  # picked with Ctrl+R: booked with the meeting
         self._room_text = ""  # the location the room pick filled in
+        self._notes: str | None = None  # edited with Ctrl+E; None: the default
         self.today = today or date.today()
         text = f"{detail.subject}\n{detail.body_text or ''}"
         ranges = find_date_ranges(text, self.today)
@@ -235,6 +308,7 @@ class EventFromEmailPanel(Vertical):
             ),
             "invite",
         )
+        yield self._titled(Static(id="ev-notes", markup=False), "notes · Ctrl+E edit")
         yield Static(id="ev-day")
 
     @staticmethod
@@ -252,6 +326,7 @@ class EventFromEmailPanel(Vertical):
 
     def on_mount(self) -> None:
         self._update_times_enabled()
+        self._show_notes()
         self.query_one(DatePicker).focus()
         self.post_message(self.DayChanged(*self.query_one(DatePicker).days))
         self._draw_day()
@@ -283,6 +358,7 @@ class EventFromEmailPanel(Vertical):
             self._draw_day()
         elif event.input.id == "ev-attendees":
             self._update_keys()
+            self._show_notes()
         elif event.input.id == "ev-location" and self.rooms and event.value != self._room_text:
             self.rooms, self._room_text = [], ""  # typed over the room: not booked any more
 
@@ -293,7 +369,36 @@ class EventFromEmailPanel(Vertical):
         """The keys under the panel; Ctrl+S says whether it sends invitations."""
         n = len(self._invitees()) if self.is_mounted else len(self.attendees)
         create = f"Ctrl+S invite {n}" if n else "Ctrl+S create"
-        self.border_subtitle = f"{create} · Ctrl+R room · Ctrl+T Teams · Esc close"
+        self.border_subtitle = f"{create} · Ctrl+R room · Ctrl+E notes · Esc close"
+
+    def notes(self) -> str | None:
+        """The event's notes: yours once edited; otherwise "Re: <subject>"
+        for a meeting, and None (the app puts in the whole email) for an
+        event in your calendar only."""
+        if self._notes is not None:
+            return self._notes
+        if self._invitees() or self.rooms:
+            return meeting_notes(self.detail.subject)
+        return None
+
+    def _show_notes(self) -> None:
+        if not self.is_mounted:
+            return
+        notes = self.notes()
+        self.query_one("#ev-notes", Static).update(
+            "(the email's text — your calendar only)" if notes is None else notes or "(none)"
+        )
+
+    def action_edit_notes(self) -> None:
+        notes = self.notes()
+        start = notes if notes is not None else (self.detail.body_text or "")
+
+        def _edited(text: str | None) -> None:
+            if text is not None:
+                self._notes = text.strip()
+                self._show_notes()
+
+        self.app.push_screen(NotesEditor(start), _edited)
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
         event.stop()
@@ -370,7 +475,7 @@ class EventFromEmailPanel(Vertical):
         bad = [a for a in attendees if "@" not in a]
         if bad:
             raise ValueError(f"{bad[0]!r} isn't an email address")
-        people = {"attendees": attendees, "rooms": list(self.rooms)}
+        people = {"attendees": attendees, "rooms": list(self.rooms), "notes": self.notes()}
         if self.query_one("#ev-allday", Checkbox).value:
             return {
                 "subject": subject,
@@ -447,6 +552,7 @@ class EventFromEmailPanel(Vertical):
         self.query_one("#ev-location", Input).value = self._room_text
         self.query_one("#ev-attendees", Input).value = ", ".join(attendees)
         self._update_times_enabled()
+        self._show_notes()
         self._draw_day()
 
     def action_close(self) -> None:

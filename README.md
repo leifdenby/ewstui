@@ -878,7 +878,10 @@ invite fewer or more, or empty it to just add the event to your
 calendar. Ctrl+R opens the room finder on the chosen day with them as
 attendees (and their free/busy); the room and slot you pick there go
 back into the panel, and the room is booked along with the meeting.
-The email's text goes in the event's notes; Esc closes the panel.
+The event's notes (the invite's text) are a short "Re: <subject>" for a
+meeting, and the whole email for an event in your calendar only; Ctrl+E
+edits them in a vim text box, as when writing an email (Ctrl+S or `:wq`
+keeps them, `:q!` throws the change away). Esc closes the panel.
 
 **Teams meetings** (Ctrl+T): Exchange can't make a Teams join link —
 only the Teams service can (Outlook's "Teams meeting" button asks Teams
