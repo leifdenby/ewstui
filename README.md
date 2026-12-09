@@ -971,7 +971,11 @@ items") and can't be undone with `u`.
 
 **Calendar**: `n` new event (starting when the event under the cursor
 ends; on a day with nothing on, at 09:00), `f` find a free meeting room, `d` delete
-event, `[`/`]` shift the visible date range.
+event, `[`/`]` shift the visible date range, `t` back to today. `D`
+goes to a date: a month calendar to browse (`[`/`]` a month, `j`/`k` a
+week, `h`/`l` a day; Enter goes there) or a field to type one (`14 feb`,
+`+8w`, `in 2 months`, `fri`), e.g. to check whether you're free two
+months from now.
 
 **Finding a room** (`f` in the Calendar tab): shows one day as a grid —
 a row per room in your account's config, a column per half hour of your
