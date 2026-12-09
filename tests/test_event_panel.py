@@ -14,14 +14,9 @@ from exchangelib import CalendarItem, EWSDateTime, EWSTimeZone
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
-from ewstui.event_panel import (
-    EventFromEmailPanel,
-    event_subject,
-    find_clashing_events,
-    format_clash,
-    parse_time,
-)
+from ewstui.event_panel import EventFromEmailPanel, event_subject, parse_time
 from ewstui.ews_client import CalendarClient, EventSummary
+from ewstui.invites import find_clashing_events, format_clash
 from ewstui.widgets.date_picker import DatePicker, add_months
 from ewstui.widgets.message_table import MessageTable
 from ewstui.widgets.preview import PreviewPane

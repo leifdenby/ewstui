@@ -25,8 +25,8 @@ from textual.message import Message
 from textual.widgets import Checkbox, Input, Label, Static
 
 from .dates import find_date_ranges, find_dates, find_time_range, parse_date
-from .ews_client import EventSummary, MeetingInfo
-from .invites import COLORS, day_strip
+from .ews_client import MeetingInfo
+from .invites import COLORS, day_strip, find_clashing_events, format_clash
 from .widgets.date_picker import DatePicker
 from .widgets.message_header import LABEL_WIDTH
 
@@ -43,60 +43,6 @@ def event_subject(email_subject: str) -> str:
         or re.sub(rf"^\s*(?:{_REPLY_PREFIXES})+", "", email_subject, flags=re.I).strip()
         or email_subject.strip()
     )
-
-
-def find_clashing_events(
-    events: list[EventSummary], start: datetime, end: datetime
-) -> list[EventSummary]:
-    """Every event overlapping [start, end), all-day ones included, once
-    each (an event spanning several looked-up days comes back once per
-    day), earliest first.
-
-    Parameters
-    ----------
-    events : list[EventSummary]
-        Your calendar on the days the new event covers.
-    start, end : datetime
-        The new event (for an all-day one: midnight to midnight after its
-        last day).
-
-    Returns
-    -------
-    list[EventSummary]
-        The clashing events, all-day ones first on each day.
-    """
-    seen: dict[str, EventSummary] = {}
-    for e in events:
-        if e.start < end and e.end > start:
-            seen.setdefault(e.id, e)
-    return sorted(seen.values(), key=lambda e: (e.start.date(), not e.is_all_day, e.start))
-
-
-def format_clash(event: EventSummary, with_day: bool) -> str:
-    """ "10:00–11:00 Standup", "all day Offsite", or with the day in front
-    ("Tue 14 Oct 10:00–11:00 Standup") when the new event spans several days.
-
-    Parameters
-    ----------
-    event : EventSummary
-        The clashing event.
-    with_day : bool
-        Put the event's (first) day in front.
-
-    Returns
-    -------
-    str
-        One line describing the event.
-    """
-    if event.is_all_day:
-        last = (event.end - timedelta(days=1)).date()
-        when = "all day" if last <= event.start.date() else f"all day until {last:%a %d %b}"
-    elif event.end.date() != event.start.date():
-        when = f"{event.start:%H:%M}–{event.end:%a %d %b %H:%M}"
-    else:
-        when = f"{event.start:%H:%M}–{event.end:%H:%M}"
-    day = f"{event.start:%a %d %b} " if with_day else ""
-    return f"{day}{when} {event.subject}"
 
 
 def parse_time(text: str) -> time | None:

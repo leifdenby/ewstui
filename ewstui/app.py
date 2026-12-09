@@ -709,42 +709,101 @@ class EwstuiApp(App):
         # Cached for revisits, reply, links and add-to-priority.
         self._message_cache.put(message_id, detail)
         if message_id == self.current_message_id:  # ignore a message the cursor already left
-            self.query_one("#preview", PreviewPane).show_message(detail, self._invite_day(detail))
+            self.query_one("#preview", PreviewPane).show_message(
+                detail, self._get_invite_events(detail)
+            )
             self._schedule_prefetch()
         # Priority entries added before ewstui stored Message-IDs get theirs
         # the first time the message is opened (no extra request needed).
         if getattr(detail, "internet_message_id", None):
             self.priority_store.remember_internet_id(message_id, detail.internet_message_id)
 
-    # -- invites: your calendar on the meeting's day ----------------------------------
+    # -- invites: your calendar on the meeting's days ---------------------------------
 
-    def _invite_day(self, detail) -> list | None:
-        """Your events on an invite's day if already looked up; otherwise
-        None, and the lookup starts (the card fills in when it's back)."""
+    def _get_invite_events(self, detail: object) -> list | None:
+        """Your events on every day an invite covers if already looked up;
+        otherwise None, and the lookup starts (the card fills in when it's
+        back).
+
+        Parameters
+        ----------
+        detail : object
+            The message (a MessageDetail, or anything with `id` and
+            `meeting`).
+
+        Returns
+        -------
+        list or None
+            Your events on the meeting's days (an event spanning several
+            days comes once per day), or None if not an invite or not looked
+            up yet.
+        """
         meeting = getattr(detail, "meeting", None)
         if meeting is None or meeting.kind != "invite" or meeting.start is None:
             return None
-        day = meeting.start.date()
-        if day in self._invite_days:
-            return self._invite_days[day]
-        self._load_invite_day(detail.id, day)
+        first = meeting.start.date()
+        last = first
+        if meeting.end is not None and meeting.end > meeting.start:
+            # The day of the meeting's last moment: for an all-day one that
+            # ends at midnight, the day before.
+            last = max(first, (meeting.end - timedelta(microseconds=1)).date())
+        days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+        if all(d in self._invite_days for d in days):
+            return [e for d in days for e in self._invite_days[d]]
+        self._load_invite_days(detail.id, first, last)
         return None
 
     @work(thread=True, exclusive=True, group="invite-day")
-    def _load_invite_day(self, message_id: str, day: date) -> None:
-        start = datetime.combine(day, time.min)
+    def _load_invite_days(self, message_id: str, first: date, last: date) -> None:
+        """Look up your calendar from `first` to `last` (both included) for
+        an invite, and hand it to the card.
+
+        Parameters
+        ----------
+        message_id : str
+            The invite's message.
+        first, last : date
+            The days the meeting covers.
+
+        Returns
+        -------
+        None
+        """
+        start = datetime.combine(first, time.min)
+        end = datetime.combine(last + timedelta(days=1), time.min)
         try:
-            events = self.calendar_client.list_events(start, start + timedelta(days=1))
+            events = self.calendar_client.list_events(start, end)
         except Exception as e:  # noqa: BLE001 - the invite still shows, just without clashes
             log.warning("looking up the calendar for an invite failed", exc_info=True)
             self.call_from_thread(
                 self.notify, f"Couldn't check your calendar: {e}", severity="warning", timeout=8
             )
             return
-        self.call_from_thread(self._invite_day_loaded, message_id, day, events)
+        self.call_from_thread(self._show_invite_events, message_id, first, last, events)
 
-    def _invite_day_loaded(self, message_id: str, day: date, events: list) -> None:
-        self._invite_days[day] = events
+    def _show_invite_events(self, message_id: str, first: date, last: date, events: list) -> None:
+        """Remember your events on each of an invite's days, and show them
+        on its card and in the respond popup if open.
+
+        Parameters
+        ----------
+        message_id : str
+            The invite's message.
+        first, last : date
+            The days looked up.
+        events : list
+            Your events overlapping those days.
+
+        Returns
+        -------
+        None
+        """
+        for i in range((last - first).days + 1):
+            day_start = datetime.combine(first + timedelta(days=i), time.min)
+            day_end = day_start + timedelta(days=1)
+            self._invite_days[day_start.date()] = [
+                e for e in events if e.start < day_end and e.end > day_start
+            ]
         try:
             self.query_one("#preview", PreviewPane).set_invite_events(message_id, events)
         except NoMatches:  # shutting down
@@ -1089,7 +1148,7 @@ class EwstuiApp(App):
         )
         self.push_screen(
             InviteResponseScreen(
-                detail.subject, meeting, self._invite_day(detail), organizer_name=organizer
+                detail.subject, meeting, self._get_invite_events(detail), organizer_name=organizer
             ),
             _on_result,
         )
@@ -2544,7 +2603,7 @@ class EwstuiApp(App):
         popup, detail = event.popup, event.detail
         meeting = build_meeting_info(detail)
         # Your calendar that day, for the clashes (looked up, or cached).
-        day_events = self._invite_day(SimpleNamespace(id=detail.id, meeting=meeting))
+        day_events = self._get_invite_events(SimpleNamespace(id=detail.id, meeting=meeting))
 
         def _on_result(result: dict | None) -> None:
             if result is None:
