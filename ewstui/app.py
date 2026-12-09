@@ -902,22 +902,68 @@ class EwstuiApp(App):
         self.query_one("#main").mount(EventFromEmailPanel(detail))
 
     def on_event_from_email_panel_day_changed(self, event: EventFromEmailPanel.DayChanged) -> None:
-        if event.day in self._invite_days:
-            self._event_panel_day(event.day, self._invite_days[event.day])
-        else:
-            self._load_event_day(event.day)
+        """Hand the panel your calendar on the chosen days, looking up the
+        ones not looked up yet (in one call).
+
+        Parameters
+        ----------
+        event : EventFromEmailPanel.DayChanged
+            The first and last chosen day.
+
+        Returns
+        -------
+        None
+        """
+        n = (event.last - event.first).days + 1
+        days = [event.first + timedelta(days=i) for i in range(n)]
+        missing = [d for d in days if d not in self._invite_days]
+        for d in days:
+            if d in self._invite_days:
+                self._event_panel_day(d, self._invite_days[d])
+        if missing:
+            self._load_event_days(missing[0], missing[-1])
 
     @work(thread=True, exclusive=True, group="event-day")
-    def _load_event_day(self, day: date) -> None:
-        start = datetime.combine(day, time.min)
+    def _load_event_days(self, first: date, last: date) -> None:
+        """Look up your calendar from `first` to `last` (both included) for
+        the new-event panel, and hand it over day by day.
+
+        Parameters
+        ----------
+        first, last : date
+            The days to look up.
+
+        Returns
+        -------
+        None
+        """
+        start = datetime.combine(first, time.min)
+        end = datetime.combine(last + timedelta(days=1), time.min)
         try:
-            events = self.calendar_client.list_events(start, start + timedelta(days=1))
+            events = self.calendar_client.list_events(start, end)
         except Exception:  # noqa: BLE001 - the panel works without it
             log.warning("looking up the calendar for a new event failed", exc_info=True)
             return
-        self.call_from_thread(self._event_panel_day, day, events)
+        for i in range((last - first).days + 1):
+            day_start = start + timedelta(days=i)
+            day_end = day_start + timedelta(days=1)
+            on_day = [e for e in events if e.start < day_end and e.end > day_start]
+            self.call_from_thread(self._event_panel_day, day_start.date(), on_day)
 
     def _event_panel_day(self, day: date, events: list) -> None:
+        """Remember your events on `day` and hand them to the panel.
+
+        Parameters
+        ----------
+        day : date
+            The day looked up.
+        events : list
+            Your events overlapping that day.
+
+        Returns
+        -------
+        None
+        """
         self._invite_days[day] = events
         for panel in self.screen.query(EventFromEmailPanel):
             panel.set_day_events(day, events)
