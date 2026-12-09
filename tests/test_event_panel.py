@@ -140,7 +140,8 @@ async def test_pick_another_day_and_create(tmp_path):
     app = make_app(tmp_path)
     workshop = date.today() + timedelta(days=18)
     async with app.run_test(size=(160, 45)) as pilot:
-        await open_panel(app, pilot)
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""  # a save-the-date: your calendar only
         await pilot.press("n")  # the next date from the email: the dinner
         await pilot.press("l", "h", "j", "k")  # and around the calendar, ending where it started
         await pilot.press("ctrl+s")
@@ -182,6 +183,7 @@ async def test_timed_event_over_selected_days(tmp_path):
     workshop = date.today() + timedelta(days=18)
     async with app.run_test(size=(160, 45)) as pilot:
         panel = await open_panel(app, pilot)  # 10:00–16:00 from the email
+        panel.query_one("#ev-attendees").value = ""  # your calendar only: the whole email
         await pilot.press("v", "l", "l")
         await pilot.pause()
         picker = panel.query_one(DatePicker)
@@ -290,3 +292,191 @@ async def test_switching_view_closes_the_panel(tmp_path):
         await pilot.press("3")
         await pilot.pause()
         assert not app.screen.query(EventFromEmailPanel)
+
+
+# -- inviting everyone on the email, and booking a room -----------------------
+
+
+def test_chain_attendees_is_everyone_on_the_email_but_you():
+    from ewstui.event_panel import chain_attendees
+
+    detail = SimpleNamespace(
+        sender="xiaohua@corp.example",
+        to=["You@corp.example", "kpn@corp.example"],
+        cc=["kpn@corp.example", "team@corp.example", "Undisclosed recipients"],
+    )
+    assert chain_attendees(detail, "you@corp.example") == [
+        "xiaohua@corp.example",
+        "kpn@corp.example",
+        "team@corp.example",
+    ]
+    mine = SimpleNamespace(sender="you@corp.example", to=["a@corp.example"], cc=[])
+    assert chain_attendees(mine, "you@corp.example") == ["a@corp.example"]  # your own email
+    alone = SimpleNamespace(sender="you@corp.example", to=["you@corp.example"], cc=[])
+    assert chain_attendees(alone, "you@corp.example") == []
+
+
+async def test_everyone_on_the_email_is_invited_by_default(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)  # from friend@, to you
+        assert panel.query_one("#ev-attendees").value == "friend@corp.example"
+        assert "Ctrl+S invite 1" in panel.border_subtitle
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+        assert not app.screen.query(EventFromEmailPanel)
+    assert app.calendar_client.last_created_attendees == ["friend@corp.example"]
+
+
+async def test_an_empty_invite_field_only_adds_it_to_your_calendar(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""
+        await pilot.pause()
+        assert "Ctrl+S create" in panel.border_subtitle
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    assert app.calendar_client.last_created_attendees == []
+
+
+async def test_a_bad_attendee_keeps_the_panel_open(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        before = len(app.calendar_client._events)
+        panel.query_one("#ev-attendees").value = "friend@corp.example, Casey"
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+        assert app.screen.query(EventFromEmailPanel) and len(app.calendar_client._events) == before
+
+
+async def test_ctrl_r_finds_a_room_and_books_it_with_the_meeting(tmp_path):
+    from ewstui.demo_backend import DEMO_ROOMS
+    from ewstui.room_grid import FindRoomScreen, RoomGrid
+
+    app = make_app(tmp_path)
+    app.config.rooms = list(DEMO_ROOMS)
+    workshop = date.today() + timedelta(days=18)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)  # 10:00–16:00 from the email
+        panel.query_one("#ev-end").value = "11:30"
+        await pilot.press("ctrl+r")
+        await settle(app, pilot)
+        finder = app.screen
+        assert isinstance(finder, FindRoomScreen)
+        assert finder._day == workshop and finder.attendees == ["friend@corp.example"]
+        assert finder.query_one("#room-duration").value == "90"
+        grid = finder.query_one(RoomGrid)
+        room = DEMO_ROOMS[0]
+        two_pm = datetime.combine(workshop, time(14))
+        grid.move_cursor(row=finder._room_offset, column=1 + finder._slots.index(two_pm))
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert app.screen.query(EventFromEmailPanel)  # back in the panel
+        assert panel.query_one("#ev-location").value == room.name
+        assert (panel.query_one("#ev-start").value, panel.query_one("#ev-end").value) == (
+            "14:00",
+            "15:30",
+        )
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    calendar = app.calendar_client
+    assert calendar.last_created_attendees == ["friend@corp.example"]
+    created = calendar._events[-1]
+    assert (created.start, created.location) == (two_pm, room.name)
+    assert any(b.start == two_pm for b in calendar.room_bookings[room.email])  # booked
+
+
+async def test_typing_over_the_room_unbooks_it(tmp_path):
+    from ewstui.ews_client import Room
+
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        start = datetime.combine(date.today() + timedelta(days=18), time(14))
+        panel.set_room(
+            [Room("Havgus", "havgus@corp.example")], start, start + timedelta(hours=1), []
+        )
+        await pilot.pause()
+        assert panel.values()["rooms"] and panel.values()["attendees"] == []
+        panel.query_one("#ev-location").value = "Café downstairs"
+        await pilot.pause()
+        assert panel.values()["rooms"] == []
+
+
+# -- the event's notes (the invite's text) ------------------------------------
+
+
+def test_meeting_notes_has_one_re():
+    from ewstui.event_panel import meeting_notes
+
+    assert meeting_notes("Re: Re: SWS - Python re-impl?") == "Re: SWS - Python re-impl?"
+    assert meeting_notes("Planning") == "Re: Planning"
+
+
+async def test_a_meeting_gets_short_notes_not_the_whole_email(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)  # friend@ invited
+        assert "Re: Save the date: Autumn ML workshop" in str(panel.query_one("#ev-notes").render())
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    assert app.calendar_client.last_created_body == "Re: Save the date: Autumn ML workshop"
+
+
+async def test_calendar_only_keeps_the_email_text(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""
+        await pilot.pause()
+        assert "the email's text" in str(panel.query_one("#ev-notes").render())
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    body = app.calendar_client.last_created_body
+    assert body.startswith("From the email “Save the date: Autumn ML workshop”")
+    assert body.endswith("A proper invite follows later.\n")
+
+
+async def test_ctrl_e_edits_the_notes(tmp_path):
+    from ewstui.event_panel import NotesEditor
+    from ewstui.widgets.vim_text_area import VimTextArea
+
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-location").focus()  # Ctrl+E from inside a field too
+        await pilot.press("ctrl+e")
+        await pilot.pause()
+        editor = app.screen
+        assert isinstance(editor, NotesEditor)
+        area = editor.query_one(VimTextArea)
+        assert area.text == "Re: Save the date: Autumn ML workshop"
+        area.text = "Let's go through SWS.\n\nAgenda:\n- Fortran code\n- RMSE"
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert app.screen.query(EventFromEmailPanel)
+        assert "Agenda:" in str(panel.query_one("#ev-notes").render())
+        # Discarding a second edit keeps the first.
+        await pilot.press("ctrl+e")
+        await pilot.pause()
+        app.screen.query_one(VimTextArea).text = "nope"
+        await pilot.press("escape", ":", "q", "!", "enter")
+        await pilot.pause()
+        assert not isinstance(app.screen, NotesEditor)
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    body = app.calendar_client.last_created_body
+    assert body == "Let's go through SWS.\n\nAgenda:\n- Fortran code\n- RMSE"
+
+
+async def test_edited_notes_are_kept_for_a_calendar_only_event(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot)
+        panel.query_one("#ev-attendees").value = ""
+        panel._notes = "Just for me"
+        await pilot.press("ctrl+s")
+        await settle(app, pilot)
+    assert app.calendar_client.last_created_body == "Just for me"

@@ -8,6 +8,14 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `c` (event from an email) invites everyone on the email by default:
+  its sender, To and Cc (without you) fill a new invite field, and
+  Ctrl+S sends them invitations (empty the field for an event in your
+  calendar only). Ctrl+R opens the room finder from the panel, with
+  them as attendees, and the room and time picked there are booked with
+  the meeting. A meeting's notes start as a short "Re: <subject>" rather
+  than the whole email, and Ctrl+E edits them.
+  [\#41](https://github.com/leifdenby/ewstui/pull/41), @leifdenby
 - Calendar: `D` goes to a date — browse a month calendar (`[`/`]` a
   month) or type one (`14 feb`, `+8w`, `in 2 months`) — e.g. to see if
   you're free two months from now; `t` goes back to today. Works in the

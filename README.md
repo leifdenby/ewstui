@@ -871,9 +871,17 @@ it's all day. For several days, `v` in the calendar starts selecting
 days (the same keys extend it, `v` or Esc ends it): all day covers those
 days, a timed event runs from the start time on the first to the end
 time on the last; a range in the email ("14–16 October") is selected to
-start with. Below, your calendar that day. Ctrl+S adds the event to
-your calendar (no invitations), with the email's text in its notes;
-Esc closes the panel.
+start with. Below, your calendar that day. Everyone on the email (its
+sender, To and Cc, without you) starts out in the invite field, so
+Ctrl+S makes it a meeting and sends them invitations; edit the field to
+invite fewer or more, or empty it to just add the event to your
+calendar. Ctrl+R opens the room finder on the chosen day with them as
+attendees (and their free/busy); the room and slot you pick there go
+back into the panel, and the room is booked along with the meeting.
+The event's notes (the invite's text) are a short "Re: <subject>" for a
+meeting, and the whole email for an event in your calendar only; Ctrl+E
+edits them in a vim text box, as when writing an email (Ctrl+S or `:wq`
+keeps them, `:q!` throws the change away). Esc closes the panel.
 
 **Teams meetings** (Ctrl+T): Exchange can't make a Teams join link —
 only the Teams service can (Outlook's "Teams meeting" button asks Teams

@@ -959,7 +959,8 @@ class EwstuiApp(App):
             self.notify("Open an email first (or wait for it to load)")
             return
         # Right of the email, in the main area (header and status bar stay).
-        self.query_one("#main").mount(EventFromEmailPanel(detail))
+        me = getattr(self.mail_client, "my_address", "") or self.config.email or ""
+        self.query_one("#main").mount(EventFromEmailPanel(detail, me=me))
 
     def on_event_from_email_panel_day_changed(self, event: EventFromEmailPanel.DayChanged) -> None:
         """Hand the panel your calendar on the chosen days, looking up the
@@ -1035,8 +1036,10 @@ class EwstuiApp(App):
             else self.screen.query_one(EventFromEmailPanel)
         )
         detail = panel.detail
-        received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
-        body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
+        body = event.values.get("notes")
+        if body is None:  # your calendar only, notes not edited: the whole email
+            received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
+            body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
         self._create_event_from_email({**event.values, "body": body})
 
     @work(thread=True, group="event-create")
@@ -1049,6 +1052,8 @@ class EwstuiApp(App):
                 location=values["location"],
                 body=values["body"],
                 is_all_day=values["is_all_day"],
+                attendees=values.get("attendees") or None,
+                resources=[r.email for r in values.get("rooms", [])] or None,
             )
         except Exception as e:  # noqa: BLE001 - keep the panel, say why
             log.warning("creating an event from an email failed", exc_info=True)
@@ -1066,7 +1071,15 @@ class EwstuiApp(App):
             when = f"{start:%a %d %b %Y}, all day" + (f" ({days} days)" if days > 1 else "")
         else:
             when = f"{start:%a %d %b %Y %H:%M}–{end:%H:%M}"
-        self.notify(f"Added “{values['subject']}” to your calendar: {when}")
+        n = len(values.get("attendees", []))
+        rooms = ", ".join(r.name for r in values.get("rooms", []))
+        if n or rooms:
+            sent = [f"{n} attendee{'s' if n != 1 else ''}"] if n else []
+            sent += [rooms] if rooms else []
+            self.notify(f"“{values['subject']}”, {when}: invitation sent to {' and '.join(sent)}")
+            self.load_calendar_range()
+        else:
+            self.notify(f"Added “{values['subject']}” to your calendar: {when}")
         self._close_event_panel()
 
     def on_event_from_email_panel_teams_requested(
@@ -1082,10 +1095,47 @@ class EwstuiApp(App):
             v["subject"],
             v["start"],
             v["end"],
+            # rooms invited as attendees, which books them
+            attendees=[*v["attendees"], *[r.email for r in v["rooms"]]] or None,
             location=v["location"],
-            content=panel.detail.body_text or "",
+            content=v["notes"] if v.get("notes") is not None else panel.detail.body_text or "",
         )
         self._close_event_panel()
+
+    def on_event_from_email_panel_room_requested(
+        self, event: EventFromEmailPanel.RoomRequested
+    ) -> None:
+        """Ctrl+R in the event-from-email panel: the room finder on its day,
+        with its attendees; the slot picked goes back into the panel."""
+        panel = (
+            event.control
+            if isinstance(event.control, EventFromEmailPanel)
+            else self.screen.query_one(EventFromEmailPanel)
+        )
+
+        def _picked(result: dict | None) -> None:
+            if result is None or not panel.is_attached:
+                return
+            panel.set_room(result["rooms"], result["start"], result["end"], result["attendees"])
+            names = ", ".join(r.name for r in result["rooms"])
+            self.notify(
+                f"{names}, {result['start']:%a %d %b %H:%M}–{result['end']:%H:%M}: Ctrl+S books it"
+            )
+
+        finder = FindRoomScreen(
+            self.config.rooms,
+            self.calendar_client.rooms_day,
+            today=event.day,
+            search=self.calendar_client.search_rooms,
+            on_room_added=self._save_found_room,
+            free_busy=self.calendar_client.people_free_busy,
+            me=getattr(self.mail_client, "my_address", "") or self.config.email or "",
+            attendees=event.attendees,
+            attendee_names=panel.detail.names,
+            duration=event.duration,
+        )
+        self._give_people_lookup(finder)  # attendees: Tab / Ctrl+Space look a name up
+        self.push_screen(finder, _picked)
 
     def on_event_from_email_panel_closed(self, event: EventFromEmailPanel.Closed) -> None:
         self._close_event_panel()
