@@ -38,6 +38,7 @@ numbers [Semantic Versioning](https://semver.org/).
   covers. All-day events are included. Before, an all-day event (the
   default for a save-the-date with no times) only said "Clash: all-day
   meeting", and a range of days showed only the first day.
+  [\#37](https://github.com/leifdenby/ewstui/pull/37), @leifdenby
 - Archiving, deleting or moving an unread email (and undoing that) no
   longer brings up a "New mail" notification for the folder it landed in;
   only mail that actually arrives is announced.
