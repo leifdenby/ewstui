@@ -34,7 +34,7 @@ MAIL_KEYS = [
     ("U", "open a link from the email in the browser"),
     ("e", "all To / Cc recipients (e again folds)"),
     ("i", "answer an invite / remove a cancelled meeting"),
-    ("c", "calendar event from the email (save-the-dates)"),
+    ("c", "calendar event from the email: save-the-dates, or a meeting with everyone on it"),
     ("C", "ask an LLM agent (Claude) to do something with the email, in a new tab"),
     ("/", "search this folder (fuzzy, as you type)"),
     ("p / P", "add to priority list (+ note, ↑/↓ priority / none); p on a listed one edits both"),
@@ -59,7 +59,7 @@ PREVIEW_KEYS = [
     ("d A m", "delete, archive, move"),
     ("P / p v", "priority (+ note), attachments"),
     ("i", "answer the invite"),
-    ("c", "calendar event from the email"),
+    ("c", "calendar event / meeting from the email"),
     ("C", "ask an LLM agent to do something with it"),
 ]
 
@@ -153,7 +153,7 @@ STATUS_HINTS = {
     "moving": "moving folder · j/k move it · Enter/V put down · Esc cancel",
     "search": "type to search · Enter/↓ to the results · Esc end the search",
     "find-folder": "type part of a folder's name · Enter open the top match · ↓ choose · Esc all folders",
-    "event": "new event · h/l j/k [ ] pick a day · v select days · n next date · Tab next field · Ctrl+S create · Ctrl+T in Teams · Esc close",
+    "event": "new event · h/l j/k [ ] pick a day · v select days · n next date · Tab next field · Ctrl+S create / invite · Ctrl+R room · Ctrl+T in Teams · Esc close",
     "messages": "{open} open · r reply · f forward · d delete · m move · A archive · / search · t threads · ? help",
     "preview": "j/k scroll · Ctrl+d/u half page · r reply · m move · A archive · P priority · y/Y copy · h back · ? help",
     "calendar": "j/k event · Enter details · n new · f find a room · T open in Teams · [ ] earlier/later · v week grid · ? help",
