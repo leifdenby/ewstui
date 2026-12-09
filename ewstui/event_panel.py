@@ -6,7 +6,9 @@ goes between the panel's fields and the reading pane). It starts from the
 email: its subject (minus "Save the date:" and the like), the first
 upcoming date the text mentions (all of them are marked in the calendar;
 `n` in the calendar jumps to the next), and a time range if the text has
-one (otherwise all day). Below, your calendar that day, as on invites.
+one (otherwise all day). Below, everything in your calendar the new event
+clashes with, on every day it covers (all-day events too), and for a timed
+event on one day, that day as a strip of half-hour cells, as on invites.
 Ctrl+S creates the event (in your calendar only, no invitations).
 """
 
@@ -23,9 +25,10 @@ from textual.message import Message
 from textual.widgets import Checkbox, Input, Label, Static
 
 from .dates import find_date_ranges, find_dates, find_time_range, parse_date
-from .ews_client import MeetingInfo
-from .invites import availability_lines
+from .ews_client import EventSummary, MeetingInfo
+from .invites import COLORS, day_strip
 from .widgets.date_picker import DatePicker
+from .widgets.message_header import LABEL_WIDTH
 
 _REPLY_PREFIXES = r"(?:re|fw|fwd|sv|vs|aw|wg)\s*:\s*|\[[^\]]*\]\s*"
 _PREFIXES = re.compile(rf"^\s*(?:{_REPLY_PREFIXES}|save[\s-]+the[\s-]+date\s*[:!–—-]*\s*)+", re.I)
@@ -40,6 +43,60 @@ def event_subject(email_subject: str) -> str:
         or re.sub(rf"^\s*(?:{_REPLY_PREFIXES})+", "", email_subject, flags=re.I).strip()
         or email_subject.strip()
     )
+
+
+def find_clashing_events(
+    events: list[EventSummary], start: datetime, end: datetime
+) -> list[EventSummary]:
+    """Every event overlapping [start, end), all-day ones included, once
+    each (an event spanning several looked-up days comes back once per
+    day), earliest first.
+
+    Parameters
+    ----------
+    events : list[EventSummary]
+        Your calendar on the days the new event covers.
+    start, end : datetime
+        The new event (for an all-day one: midnight to midnight after its
+        last day).
+
+    Returns
+    -------
+    list[EventSummary]
+        The clashing events, all-day ones first on each day.
+    """
+    seen: dict[str, EventSummary] = {}
+    for e in events:
+        if e.start < end and e.end > start:
+            seen.setdefault(e.id, e)
+    return sorted(seen.values(), key=lambda e: (e.start.date(), not e.is_all_day, e.start))
+
+
+def format_clash(event: EventSummary, with_day: bool) -> str:
+    """ "10:00–11:00 Standup", "all day Offsite", or with the day in front
+    ("Tue 14 Oct 10:00–11:00 Standup") when the new event spans several days.
+
+    Parameters
+    ----------
+    event : EventSummary
+        The clashing event.
+    with_day : bool
+        Put the event's (first) day in front.
+
+    Returns
+    -------
+    str
+        One line describing the event.
+    """
+    if event.is_all_day:
+        last = (event.end - timedelta(days=1)).date()
+        when = "all day" if last <= event.start.date() else f"all day until {last:%a %d %b}"
+    elif event.end.date() != event.start.date():
+        when = f"{event.start:%H:%M}–{event.end:%a %d %b %H:%M}"
+    else:
+        when = f"{event.start:%H:%M}–{event.end:%H:%M}"
+    day = f"{event.start:%a %d %b} " if with_day else ""
+    return f"{day}{when} {event.subject}"
 
 
 def parse_time(text: str) -> time | None:
@@ -122,10 +179,11 @@ class EventFromEmailPanel(Vertical):
             super().__init__()
 
     class DayChanged(Message):
-        """The chosen day changed: the app looks up your calendar for it."""
+        """The chosen days changed: the app looks up your calendar for them."""
 
-        def __init__(self, day: date) -> None:
-            self.day = day
+        def __init__(self, first: date, last: date) -> None:
+            self.first = first
+            self.last = last
             super().__init__()
 
     def __init__(self, detail, today: date | None = None, **kwargs) -> None:
@@ -199,14 +257,14 @@ class EventFromEmailPanel(Vertical):
     def on_mount(self) -> None:
         self._update_times_enabled()
         self.query_one(DatePicker).focus()
-        self.post_message(self.DayChanged(self._start_day))
+        self.post_message(self.DayChanged(*self.query_one(DatePicker).days))
         self._draw_day()
 
     # -- keeping the fields in step --------------------------------------------
 
     def on_date_picker_changed(self, event: DatePicker.Changed) -> None:
         event.stop()
-        self.post_message(self.DayChanged(event.value))
+        self.post_message(self.DayChanged(*self.query_one(DatePicker).days))
         self._draw_day()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -244,6 +302,14 @@ class EventFromEmailPanel(Vertical):
         self._draw_day()
 
     def _draw_day(self) -> None:
+        """Your calendar under the fields: every event the new one clashes
+        with (on all its days, all-day events too) and, for a timed event
+        on one day, that day as a strip of half-hour cells.
+
+        Returns
+        -------
+        None
+        """
         try:
             values = self.values()
         except ValueError:
@@ -251,22 +317,36 @@ class EventFromEmailPanel(Vertical):
         first, last = self.query_one(DatePicker).days
         start = values["start"] if values else datetime.combine(first, time(9))
         end = values["end"] if values else start + timedelta(hours=1)
-        info = MeetingInfo(
-            kind="invite", start=start, end=end, is_all_day=bool(values and values["is_all_day"])
-        )
-        lines = availability_lines(
-            info,
-            self._events.get(first),
-            self.query_one("#ev-day").size.width or 50,
-            colors=self.app.theme_variables,
-        )
+        is_all_day = bool(values and values["is_all_day"])
+        n = (last - first).days + 1
         if first == last:
             title = f"{first:%A %d %B %Y}"
-        else:  # your calendar is shown for the first day
-            n = (last - first).days + 1
-            title = f"{first:%a %d %b} – {last:%a %d %b %Y} ({n} days; your calendar on the first)"
-        header = Content.from_markup("[b]$d[/]", d=title)
-        self.query_one("#ev-day", Static).update(Content("\n").join([header, *lines]))
+        else:
+            title = f"{first:%a %d %b} – {last:%a %d %b %Y} ({n} days)"
+        c = {**COLORS, **self.app.theme_variables}
+        label = Content.from_markup(f"[{c['tux-dim']}]$l[/]", l=f"{'Clash':<{LABEL_WIDTH}}")
+        indent = Content(" " * LABEL_WIDTH)
+        lines = [Content.from_markup("[b]$d[/]", d=title)]
+        days = [first + timedelta(days=i) for i in range(n)]
+        if any(d not in self._events for d in days):
+            lines.append(label + Content.from_markup(f"[{c['tux-dim']}]checking your calendar…[/]"))
+            self.query_one("#ev-day", Static).update(Content("\n").join(lines))
+            return
+        events = [e for d in days for e in self._events[d]]
+        clashing = find_clashing_events(events, start, end)
+        if not clashing:
+            lines.append(label + Content.from_markup(f"[{c['success']}]none — you're free[/]"))
+        for i, e in enumerate(clashing):
+            lines.append(
+                (label if i == 0 else indent)
+                + Content.from_markup(f"[{c['warning']}]$t[/]", t=format_clash(e, n > 1))
+            )
+        if not is_all_day and first == last:
+            info = MeetingInfo(kind="invite", start=start, end=end, is_all_day=False)
+            width = self.query_one("#ev-day").size.width or 50
+            strip = day_strip(events, info, max(10, width - LABEL_WIDTH), colors=c)
+            lines += [indent + part for part in strip]
+        self.query_one("#ev-day", Static).update(Content("\n").join(lines))
 
     # -- the result --------------------------------------------------------------
 

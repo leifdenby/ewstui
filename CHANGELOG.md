@@ -33,6 +33,11 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The new-event-from-email panel (`c`) now lists every event in your
+  calendar that the new event clashes with, one per line, on every day it
+  covers. All-day events are included. Before, an all-day event (the
+  default for a save-the-date with no times) only said "Clash: all-day
+  meeting", and a range of days showed only the first day.
 - Archiving, deleting or moving an unread email (and undoing that) no
   longer brings up a "New mail" notification for the folder it landed in;
   only mail that actually arrives is announced.

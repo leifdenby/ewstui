@@ -14,8 +14,14 @@ from exchangelib import CalendarItem, EWSDate
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
 from ewstui.demo_backend import DemoCalendarClient, DemoMailClient
-from ewstui.event_panel import EventFromEmailPanel, event_subject, parse_time
-from ewstui.ews_client import CalendarClient
+from ewstui.event_panel import (
+    EventFromEmailPanel,
+    event_subject,
+    find_clashing_events,
+    format_clash,
+    parse_time,
+)
+from ewstui.ews_client import CalendarClient, EventSummary
 from ewstui.widgets.date_picker import DatePicker, add_months
 from ewstui.widgets.message_table import MessageTable
 from ewstui.widgets.preview import PreviewPane
@@ -26,6 +32,39 @@ def test_event_subject_drops_save_the_date_and_reply_prefixes():
     assert event_subject("Save-the-date – Christmas party!") == "Christmas party"
     assert event_subject("[EXT] Re: Save the date") == "Save the date"  # nothing left: keep it
     assert event_subject("Board meeting") == "Board meeting"
+
+
+def summary(eid: str, start: datetime, end: datetime, all_day: bool = False) -> EventSummary:
+    return EventSummary(eid, "ck", f"event {eid}", start, end, "", "", all_day)
+
+
+def test_find_clashing_events_counts_all_day_and_each_event_once():
+    day = datetime(2026, 10, 14)
+    offsite = summary("off", day, day + timedelta(days=2), all_day=True)
+    standup = summary("su", day + timedelta(hours=9), day + timedelta(hours=9, minutes=15))
+    lunch = summary("l", day + timedelta(hours=12), day + timedelta(hours=13))
+    next_day = summary("nd", day + timedelta(days=1, hours=10), day + timedelta(days=1, hours=11))
+    later = summary("x", day + timedelta(days=5), day + timedelta(days=5, hours=1))
+    events = [lunch, standup, offsite, next_day, offsite, later]  # offsite: looked up on both days
+    # An all-day event on the 14th clashes with everything that day.
+    assert find_clashing_events(events, day, day + timedelta(days=1)) == [offsite, standup, lunch]
+    # 11:30–12:30 only with the lunch and the all-day offsite.
+    start = day + timedelta(hours=11, minutes=30)
+    assert find_clashing_events(events, start, start + timedelta(hours=1)) == [offsite, lunch]
+    # Over two days: both days' events, the offsite once.
+    two = find_clashing_events(events, day, day + timedelta(days=2))
+    assert two == [offsite, standup, lunch, next_day]
+
+
+def test_format_clash():
+    day = datetime(2026, 10, 14)
+    standup = summary("su", day + timedelta(hours=9), day + timedelta(hours=9, minutes=15))
+    assert format_clash(standup, with_day=False) == "09:00–09:15 event su"
+    assert format_clash(standup, with_day=True) == "Wed 14 Oct 09:00–09:15 event su"
+    offsite = summary("off", day, day + timedelta(days=2), all_day=True)
+    assert format_clash(offsite, with_day=False) == "all day until Thu 15 Oct event off"
+    holiday = summary("h", day, day + timedelta(days=1), all_day=True)
+    assert format_clash(holiday, with_day=False) == "all day event h"
 
 
 def test_parse_time():
@@ -229,6 +268,19 @@ async def test_escape_closes_and_the_day_shows_your_calendar(tmp_path):
         await pilot.press("escape")
         await pilot.pause()
         assert not app.screen.query(EventFromEmailPanel)
+
+
+async def test_an_all_day_event_lists_what_it_clashes_with(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(160, 45)) as pilot:
+        panel = await open_panel(app, pilot, message_id="m1")  # no dates: today, all day
+        assert panel.query_one("#ev-allday").value
+        text = str(panel.query_one("#ev-day").render())
+        assert "1:1 with manager" in text and "all-day meeting" not in text
+        await pilot.press("v", "l")  # and tomorrow: today's events still listed, with the day
+        await settle(app, pilot)
+        text = str(panel.query_one("#ev-day").render())
+        assert f"{date.today():%a %d %b}" in text and "1:1 with manager" in text
 
 
 async def test_switching_view_closes_the_panel(tmp_path):
