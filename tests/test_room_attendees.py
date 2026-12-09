@@ -379,10 +379,10 @@ async def test_names_looked_up_carry_into_the_new_event_form(tmp_path):
         screen = await open_finder(app, pilot)
         await pilot.press("a", *"casey", "tab")
         await settle(app, pilot)
+        await pilot.press("]")  # tomorrow: every slot is still ahead, whatever the time now
+        await settle(app, pilot)
         grid = screen.query_one(RoomGrid)
-        free = next(
-            i for i, s in enumerate(screen._slots) if s >= screen._now and s.hour >= 9
-        )  # a free slot later today
+        free = next(i for i, s in enumerate(screen._slots) if s.hour >= 9)  # 09:00 tomorrow
         grid.move_cursor(row=screen._room_offset, column=1 + free)  # the first room
         await pilot.pause()
         await pilot.press("enter")
