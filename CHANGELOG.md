@@ -43,6 +43,7 @@ numbers [Semantic Versioning](https://semver.org/).
   correcting in Outlook. `ewstui calendar add` was not affected, and
   `ewstui calendar` output is unchanged (an all-day event's end is still
   its last day).
+  [\#39](https://github.com/leifdenby/ewstui/pull/39), @leifdenby
 - The new-event-from-email panel (`c`) now lists every event in your
   calendar that the new event clashes with, one per line, on every day it
   covers. All-day events are included. Before, an all-day event (the
