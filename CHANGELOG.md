@@ -38,6 +38,7 @@ numbers [Semantic Versioning](https://semver.org/).
   clashes, one clash per line ("all day Holiday", "10:00–10:15 Standup").
   An all-day invite now shows what it clashes with on every day it covers,
   instead of only "Clash: all-day meeting".
+  [\#38](https://github.com/leifdenby/ewstui/pull/38), @leifdenby
 - All-day events that span several days now show on their last day too
   (calendar week and month views, the new-event panel's clashes, invite
   cards). exchangelib gives an all-day event's last day as its end, and
