@@ -27,6 +27,7 @@ from .event_detail import EventDetailScreen, build_meeting_info
 from .event_panel import EventFromEmailPanel
 from .ews_client import CalendarClient, EventDetail, MailClient, MovedMessage
 from .folder_picker import MoveToFolderScreen
+from .goto_date import GoToDateScreen
 from .invites import when_text
 from .keymap import INVITE_HINTS, STATUS_HINTS
 from .links import LinkPickerScreen, extract_links, open_link
@@ -3001,6 +3002,36 @@ class EwstuiApp(App):
         self.calendar_client.delete_event(event.event_id)
         self.notify("Event deleted")
         self.load_calendar_range()
+
+    def on_calendar_view_date_jump_requested(self, event: CalendarView.DateJumpRequested) -> None:
+        self._show_calendar_date(event.day)
+
+    def on_calendar_view_go_to_date_requested(self, event: CalendarView.GoToDateRequested) -> None:
+        """D: the go-to-date popup, starting on the week shown."""
+
+        def _picked(day: date | None) -> None:
+            if day is not None:
+                self._show_calendar_date(day)
+
+        shown = self.calendar_range_start.date()
+        today = date.today()
+        start = today if shown <= today < shown + timedelta(days=7) else shown
+        self.push_screen(GoToDateScreen(start), _picked)
+
+    def _show_calendar_date(self, day: date) -> None:
+        """Show the working week of `day` (the coming one at the weekend),
+        with the week grid's cursor on it.
+
+        Parameters
+        ----------
+        day : date
+            The day to go to.
+        """
+        self.calendar_range_start = datetime.combine(working_week_start(day), time.min)
+        self.load_calendar_range()
+        self.query_one("#calendar-week", WeekGrid).show_day(day)
+        if day.weekday() >= 5:
+            self.notify(f"{day:%a %d %b} is a weekend day: showing the week after")
 
     def on_calendar_view_range_shift_requested(
         self, event: CalendarView.RangeShiftRequested
