@@ -8,6 +8,11 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Calendar: `D` goes to a date — browse a month calendar (`[`/`]` a
+  month) or type one (`14 feb`, `+8w`, `in 2 months`) — e.g. to see if
+  you're free two months from now; `t` goes back to today. Works in the
+  agenda list and the week grid (cursor on the day).
+  [\#42](https://github.com/leifdenby/ewstui/pull/42), @leifdenby
 - Attendees can be looked up by name like an email's To / Cc, both in
   the new-event screen and in the room finder (after `a`): type a name
   and press Tab (or Ctrl+Space) to find the person in your address book
