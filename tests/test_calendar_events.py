@@ -5,7 +5,7 @@ in the calendar tab: "can't compare EWSDateTime to EWSDate").
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -72,9 +72,10 @@ def test_list_events_returns_naive_local_datetimes(client):
     # 07:00 UTC is 09:00 in Copenhagen (CEST)
     assert events["early"].start == datetime(2026, 9, 25, 9, 0)
     assert events["timed"].end == datetime(2026, 9, 25, 12, 15)
-    # all-day: dates become midnight
+    # all-day: dates become midnight. exchangelib gives the last day as the
+    # end (28-30 Sep); ewstui's ends are exclusive, so midnight after it.
     assert events["allday"].start == datetime(2026, 9, 28)
-    assert events["allday"].end == datetime(2026, 9, 30)
+    assert events["allday"].end == datetime(2026, 10, 1)
     for e in events.values():
         assert type(e.start) is datetime and e.start.tzinfo is None
 
@@ -102,3 +103,19 @@ async def test_calendar_tab_renders_mixed_timed_and_all_day_events(tmp_path, cli
         ("", "", ""),
         ("Tue 2026-09-29", "", "nothing on"),
     ]
+
+
+def test_a_multi_day_all_day_event_is_on_its_last_day(client):
+    from ewstui.cli_calendar import build_event_record
+    from ewstui.week_layout import list_all_day_events
+    from ewstui.widgets.week_calendar import by_day
+
+    events = client.list_events(datetime(2026, 9, 25), datetime(2026, 10, 2))
+    ewglam = next(e for e in events if e.id == "allday")
+    for day in (date(2026, 9, 28), date(2026, 9, 29), date(2026, 9, 30)):
+        assert list_all_day_events(events, day) == [ewglam]  # the week view
+    assert list_all_day_events(events, date(2026, 10, 1)) == []
+    month = by_day(events, date(2026, 9, 28), date(2026, 10, 4))  # the month view
+    assert ewglam in month[date(2026, 9, 30)] and ewglam not in month[date(2026, 10, 1)]
+    # `ewstui calendar --json` still gives the last day, as `calendar add` takes it.
+    assert build_event_record(ewglam)["end"].startswith("2026-09-30")

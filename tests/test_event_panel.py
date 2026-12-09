@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import exchangelib
-from exchangelib import CalendarItem, EWSDate
+from exchangelib import CalendarItem, EWSDateTime, EWSTimeZone
 
 from ewstui.app import EwstuiApp
 from ewstui.config import config_from_args
@@ -88,7 +88,11 @@ def test_all_day_events_are_created_with_dates(monkeypatch):
         "Workshop", start, start + timedelta(days=2), is_all_day=True
     )
     kwargs = item_cls.call_args.kwargs
-    assert kwargs["start"] == EWSDate(2026, 10, 14) and kwargs["end"] == EWSDate(2026, 10, 16)
+    # Midnight to midnight as date-times: given EWSDates, exchangelib would
+    # add a day to the end (it takes the last day) and make it 3 days long.
+    tz = EWSTimeZone.localzone()
+    assert kwargs["start"] == EWSDateTime(2026, 10, 14, tzinfo=tz)
+    assert kwargs["end"] == EWSDateTime(2026, 10, 16, tzinfo=tz)
     assert kwargs["is_all_day"] is True
     inspect.signature(CalendarItem).bind(**{k: v for k, v in kwargs.items()})  # real field names
     item_cls.return_value.save.assert_called_once_with()  # no invitations

@@ -412,7 +412,7 @@ def build_created_record(spec: EventSpec, item_id: str | None, organizer: str = 
 
     if spec.is_all_day:
         start = datetime.combine(spec.start.date(), time.min)
-        end = datetime.combine(compute_last_day(spec), time.min)
+        end = datetime.combine(spec.end.date(), time.min)  # exclusive, as listed by ewstui
     else:
         start, end = spec.start, spec.end
     summary = EventSummary(
