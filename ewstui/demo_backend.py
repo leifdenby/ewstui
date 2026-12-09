@@ -1035,9 +1035,7 @@ class DemoCalendarClient:
                 changekey="c1",
                 subject=fields["subject"],
                 start=start,
-                end=end - timedelta(days=1)
-                if fields["is_all_day"]
-                else end,  # as Exchange lists it
+                end=end,
                 location=fields.get("location") or "",
                 organizer="you@corp.example",
                 is_all_day=fields["is_all_day"],

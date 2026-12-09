@@ -8,7 +8,7 @@ backend stands in for tests.
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from .ews_client import EventSummary
 
@@ -101,6 +101,26 @@ def _format_time(when: datetime) -> str:
     return when.strftime("%Y-%m-%d %H:%M")
 
 
+def compute_listed_end(event: EventSummary) -> datetime:
+    """Return the end as listed: an all-day event's last day (midnight),
+    not the exclusive end ewstui keeps, so ``2027-04-08 - 2027-04-14`` is
+    both days included, as ``calendar add`` takes them.
+
+    Parameters
+    ----------
+    event : EventSummary
+        The event.
+
+    Returns
+    -------
+    datetime
+        Its end, or for an all-day event midnight of its last day.
+    """
+    if event.is_all_day and event.end > event.start:
+        return event.end - timedelta(days=1)
+    return event.end
+
+
 def build_event_record(event: EventSummary) -> dict:
     """Build the ``--json`` record of one event.
 
@@ -115,7 +135,7 @@ def build_event_record(event: EventSummary) -> dict:
         Subject, start/end (local, ISO 8601), all-day flag, location,
         organizer and Exchange's "show as" status.
     """
-    start, end = event.start, event.end
+    start, end = event.start, compute_listed_end(event)
     if start.tzinfo is not None:
         start, end = start.astimezone(), end.astimezone()
     return {
@@ -145,7 +165,7 @@ def format_event_lines(events: list[EventSummary]) -> list[str]:
     """
     lines = []
     for event in events:
-        when = f"{_format_time(event.start)} - {_format_time(event.end)}"
+        when = f"{_format_time(event.start)} - {_format_time(compute_listed_end(event))}"
         if event.is_all_day:
             when += " (all day)"
         where = f" @ {event.location}" if event.location else ""

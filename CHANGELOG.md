@@ -33,6 +33,17 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- All-day events that span several days now show on their last day too
+  (calendar week and month views, the new-event panel's clashes, invite
+  cards). exchangelib gives an all-day event's last day as its end, and
+  ewstui read that as an exclusive end. All-day events made with `c` on an
+  email were also saved one day too long in Exchange: since their end was
+  given as a date, exchangelib added another day to it. That is fixed too,
+  but events already created that way stay a day too long and need
+  correcting in Outlook. `ewstui calendar add` was not affected, and
+  `ewstui calendar` output is unchanged (an all-day event's end is still
+  its last day).
+  [\#39](https://github.com/leifdenby/ewstui/pull/39), @leifdenby
 - The new-event-from-email panel (`c`) now lists every event in your
   calendar that the new event clashes with, one per line, on every day it
   covers. All-day events are included. Before, an all-day event (the
