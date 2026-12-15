@@ -35,6 +35,8 @@ class CalendarView(DataTable):
         Binding("T", "open_in_teams", "Open in Teams"),
         Binding("[", "prev_range", "Earlier", show=False),
         Binding("]", "next_range", "Later", show=False),
+        Binding("t", "today", "Today", show=False),
+        Binding("D", "go_to_date", "Go to date", show=False),
         Binding("v", "toggle_view", "Week grid", show=False),
     ]
 
@@ -71,6 +73,16 @@ class CalendarView(DataTable):
     class RangeShiftRequested(Message):
         def __init__(self, direction: int) -> None:
             self.direction = direction  # -1 or +1
+            super().__init__()
+
+    class GoToDateRequested(Message):
+        """D: ask which date to go to (the app opens the date popup)."""
+
+    class DateJumpRequested(Message):
+        """t: show the working week of `day` (today)."""
+
+        def __init__(self, day: date) -> None:
+            self.day = day
             super().__init__()
 
     class ViewToggleRequested(Message):
@@ -216,6 +228,14 @@ class CalendarView(DataTable):
 
     def action_next_range(self) -> None:
         self.post_message(self.RangeShiftRequested(1))
+
+    def action_today(self) -> None:
+        """t: back to this week."""
+        self.post_message(self.DateJumpRequested(date.today()))
+
+    def action_go_to_date(self) -> None:
+        """D: go to a date (popup)."""
+        self.post_message(self.GoToDateRequested())
 
     def action_toggle_view(self) -> None:
         """v: show the week grid instead."""

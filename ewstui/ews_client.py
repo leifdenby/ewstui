@@ -481,6 +481,36 @@ def _to_local(value, tz) -> datetime:
     raise TypeError(f"expected a date or datetime, got {value!r}")
 
 
+def _to_local_end(value: object, tz: object) -> datetime:
+    """Convert an event's end to naive local time, exclusive as everywhere
+    in ewstui.
+
+    For an all-day event exchangelib gives the *last day* (an EWSDate: it
+    subtracts a day from what EWS sends), so a date becomes midnight
+    after it; a Mon–Wed event ends Thu 00:00.
+
+    Parameters
+    ----------
+    value : EWSDateTime or EWSDate
+        The event's end as exchangelib returns it.
+    tz : zoneinfo.ZoneInfo or EWSTimeZone
+        Your timezone.
+
+    Returns
+    -------
+    datetime
+        The end, naive local time, exclusive.
+
+    Raises
+    ------
+    TypeError
+        If `value` is neither a date nor a datetime.
+    """
+    if not isinstance(value, datetime) and isinstance(value, date):
+        return datetime.combine(value + timedelta(days=1), time.min)
+    return _to_local(value, tz)
+
+
 def _kind(item) -> str:
     """ "invite" / "cancellation" / "response" for meeting items, else "mail"."""
     from exchangelib.items import MeetingCancellation, MeetingRequest, MeetingResponse
@@ -523,7 +553,7 @@ def _meeting(item, tz, calendar=None) -> MeetingInfo | None:
     return MeetingInfo(
         kind=kind,
         start=_to_local(start, tz) if start else None,
-        end=_to_local(end, tz) if end else None,
+        end=_to_local_end(end, tz) if end else None,
         is_all_day=bool(getattr(source, "is_all_day", False)),
         location=getattr(source, "location", None) or "",
         organizer=_email(getattr(source, "organizer", None)) or _sender(item),
@@ -1497,7 +1527,7 @@ class CalendarClient:
                     changekey=item.changekey,
                     subject=item.subject or "(no subject)",
                     start=_to_local(item.start, self.tz),
-                    end=_to_local(item.end, self.tz),
+                    end=_to_local_end(item.end, self.tz),
                     location=item.location or "",
                     organizer=str(item.organizer.email_address) if item.organizer else "",
                     is_all_day=bool(item.is_all_day),
@@ -1589,13 +1619,15 @@ class CalendarClient:
         plain appointment in your calendar. An all-day event runs from
         `start`'s day up to (not including) `end`'s day.
         """
-        from exchangelib import Attendee, CalendarItem, EWSDate, Mailbox
+        from exchangelib import Attendee, CalendarItem, Mailbox
         from exchangelib.items import SEND_TO_ALL_AND_SAVE_COPY
 
         if is_all_day:
+            # Midnight to midnight as date-times: given dates, exchangelib
+            # adds a day to the end itself (it takes the last day).
             when = {
-                "start": EWSDate.from_date(start.date()),
-                "end": EWSDate.from_date(end.date()),
+                "start": EWSDateTime.combine(start.date(), time.min).replace(tzinfo=self.tz),
+                "end": EWSDateTime.combine(end.date(), time.min).replace(tzinfo=self.tz),
                 "is_all_day": True,
             }
         else:
@@ -1665,7 +1697,7 @@ class CalendarClient:
             changekey=item.changekey,
             subject=item.subject or "(no subject)",
             start=_to_local(item.start, self.tz),
-            end=_to_local(item.end, self.tz),
+            end=_to_local_end(item.end, self.tz),
             location=item.location or "",
             organizer=_email(item.organizer),
             is_all_day=bool(item.is_all_day),

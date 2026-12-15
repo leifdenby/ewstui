@@ -27,6 +27,7 @@ from .event_detail import EventDetailScreen, build_meeting_info
 from .event_panel import EventFromEmailPanel
 from .ews_client import CalendarClient, EventDetail, MailClient, MovedMessage
 from .folder_picker import MoveToFolderScreen
+from .goto_date import GoToDateScreen
 from .invites import when_text
 from .keymap import INVITE_HINTS, STATUS_HINTS
 from .links import LinkPickerScreen, extract_links, open_link
@@ -709,42 +710,101 @@ class EwstuiApp(App):
         # Cached for revisits, reply, links and add-to-priority.
         self._message_cache.put(message_id, detail)
         if message_id == self.current_message_id:  # ignore a message the cursor already left
-            self.query_one("#preview", PreviewPane).show_message(detail, self._invite_day(detail))
+            self.query_one("#preview", PreviewPane).show_message(
+                detail, self._get_invite_events(detail)
+            )
             self._schedule_prefetch()
         # Priority entries added before ewstui stored Message-IDs get theirs
         # the first time the message is opened (no extra request needed).
         if getattr(detail, "internet_message_id", None):
             self.priority_store.remember_internet_id(message_id, detail.internet_message_id)
 
-    # -- invites: your calendar on the meeting's day ----------------------------------
+    # -- invites: your calendar on the meeting's days ---------------------------------
 
-    def _invite_day(self, detail) -> list | None:
-        """Your events on an invite's day if already looked up; otherwise
-        None, and the lookup starts (the card fills in when it's back)."""
+    def _get_invite_events(self, detail: object) -> list | None:
+        """Your events on every day an invite covers if already looked up;
+        otherwise None, and the lookup starts (the card fills in when it's
+        back).
+
+        Parameters
+        ----------
+        detail : object
+            The message (a MessageDetail, or anything with `id` and
+            `meeting`).
+
+        Returns
+        -------
+        list or None
+            Your events on the meeting's days (an event spanning several
+            days comes once per day), or None if not an invite or not looked
+            up yet.
+        """
         meeting = getattr(detail, "meeting", None)
         if meeting is None or meeting.kind != "invite" or meeting.start is None:
             return None
-        day = meeting.start.date()
-        if day in self._invite_days:
-            return self._invite_days[day]
-        self._load_invite_day(detail.id, day)
+        first = meeting.start.date()
+        last = first
+        if meeting.end is not None and meeting.end > meeting.start:
+            # The day of the meeting's last moment: for an all-day one that
+            # ends at midnight, the day before.
+            last = max(first, (meeting.end - timedelta(microseconds=1)).date())
+        days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+        if all(d in self._invite_days for d in days):
+            return [e for d in days for e in self._invite_days[d]]
+        self._load_invite_days(detail.id, first, last)
         return None
 
     @work(thread=True, exclusive=True, group="invite-day")
-    def _load_invite_day(self, message_id: str, day: date) -> None:
-        start = datetime.combine(day, time.min)
+    def _load_invite_days(self, message_id: str, first: date, last: date) -> None:
+        """Look up your calendar from `first` to `last` (both included) for
+        an invite, and hand it to the card.
+
+        Parameters
+        ----------
+        message_id : str
+            The invite's message.
+        first, last : date
+            The days the meeting covers.
+
+        Returns
+        -------
+        None
+        """
+        start = datetime.combine(first, time.min)
+        end = datetime.combine(last + timedelta(days=1), time.min)
         try:
-            events = self.calendar_client.list_events(start, start + timedelta(days=1))
+            events = self.calendar_client.list_events(start, end)
         except Exception as e:  # noqa: BLE001 - the invite still shows, just without clashes
             log.warning("looking up the calendar for an invite failed", exc_info=True)
             self.call_from_thread(
                 self.notify, f"Couldn't check your calendar: {e}", severity="warning", timeout=8
             )
             return
-        self.call_from_thread(self._invite_day_loaded, message_id, day, events)
+        self.call_from_thread(self._show_invite_events, message_id, first, last, events)
 
-    def _invite_day_loaded(self, message_id: str, day: date, events: list) -> None:
-        self._invite_days[day] = events
+    def _show_invite_events(self, message_id: str, first: date, last: date, events: list) -> None:
+        """Remember your events on each of an invite's days, and show them
+        on its card and in the respond popup if open.
+
+        Parameters
+        ----------
+        message_id : str
+            The invite's message.
+        first, last : date
+            The days looked up.
+        events : list
+            Your events overlapping those days.
+
+        Returns
+        -------
+        None
+        """
+        for i in range((last - first).days + 1):
+            day_start = datetime.combine(first + timedelta(days=i), time.min)
+            day_end = day_start + timedelta(days=1)
+            self._invite_days[day_start.date()] = [
+                e for e in events if e.start < day_end and e.end > day_start
+            ]
         try:
             self.query_one("#preview", PreviewPane).set_invite_events(message_id, events)
         except NoMatches:  # shutting down
@@ -899,25 +959,72 @@ class EwstuiApp(App):
             self.notify("Open an email first (or wait for it to load)")
             return
         # Right of the email, in the main area (header and status bar stay).
-        self.query_one("#main").mount(EventFromEmailPanel(detail))
+        me = getattr(self.mail_client, "my_address", "") or self.config.email or ""
+        self.query_one("#main").mount(EventFromEmailPanel(detail, me=me))
 
     def on_event_from_email_panel_day_changed(self, event: EventFromEmailPanel.DayChanged) -> None:
-        if event.day in self._invite_days:
-            self._event_panel_day(event.day, self._invite_days[event.day])
-        else:
-            self._load_event_day(event.day)
+        """Hand the panel your calendar on the chosen days, looking up the
+        ones not looked up yet (in one call).
+
+        Parameters
+        ----------
+        event : EventFromEmailPanel.DayChanged
+            The first and last chosen day.
+
+        Returns
+        -------
+        None
+        """
+        n = (event.last - event.first).days + 1
+        days = [event.first + timedelta(days=i) for i in range(n)]
+        missing = [d for d in days if d not in self._invite_days]
+        for d in days:
+            if d in self._invite_days:
+                self._event_panel_day(d, self._invite_days[d])
+        if missing:
+            self._load_event_days(missing[0], missing[-1])
 
     @work(thread=True, exclusive=True, group="event-day")
-    def _load_event_day(self, day: date) -> None:
-        start = datetime.combine(day, time.min)
+    def _load_event_days(self, first: date, last: date) -> None:
+        """Look up your calendar from `first` to `last` (both included) for
+        the new-event panel, and hand it over day by day.
+
+        Parameters
+        ----------
+        first, last : date
+            The days to look up.
+
+        Returns
+        -------
+        None
+        """
+        start = datetime.combine(first, time.min)
+        end = datetime.combine(last + timedelta(days=1), time.min)
         try:
-            events = self.calendar_client.list_events(start, start + timedelta(days=1))
+            events = self.calendar_client.list_events(start, end)
         except Exception:  # noqa: BLE001 - the panel works without it
             log.warning("looking up the calendar for a new event failed", exc_info=True)
             return
-        self.call_from_thread(self._event_panel_day, day, events)
+        for i in range((last - first).days + 1):
+            day_start = start + timedelta(days=i)
+            day_end = day_start + timedelta(days=1)
+            on_day = [e for e in events if e.start < day_end and e.end > day_start]
+            self.call_from_thread(self._event_panel_day, day_start.date(), on_day)
 
     def _event_panel_day(self, day: date, events: list) -> None:
+        """Remember your events on `day` and hand them to the panel.
+
+        Parameters
+        ----------
+        day : date
+            The day looked up.
+        events : list
+            Your events overlapping that day.
+
+        Returns
+        -------
+        None
+        """
         self._invite_days[day] = events
         for panel in self.screen.query(EventFromEmailPanel):
             panel.set_day_events(day, events)
@@ -929,8 +1036,10 @@ class EwstuiApp(App):
             else self.screen.query_one(EventFromEmailPanel)
         )
         detail = panel.detail
-        received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
-        body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
+        body = event.values.get("notes")
+        if body is None:  # your calendar only, notes not edited: the whole email
+            received = f", {_local(detail.received):%a %d %b %Y %H:%M}" if detail.received else ""
+            body = f"From the email “{detail.subject}” ({detail.sender}{received}):\n\n{detail.body_text or ''}"
         self._create_event_from_email({**event.values, "body": body})
 
     @work(thread=True, group="event-create")
@@ -943,6 +1052,8 @@ class EwstuiApp(App):
                 location=values["location"],
                 body=values["body"],
                 is_all_day=values["is_all_day"],
+                attendees=values.get("attendees") or None,
+                resources=[r.email for r in values.get("rooms", [])] or None,
             )
         except Exception as e:  # noqa: BLE001 - keep the panel, say why
             log.warning("creating an event from an email failed", exc_info=True)
@@ -960,7 +1071,15 @@ class EwstuiApp(App):
             when = f"{start:%a %d %b %Y}, all day" + (f" ({days} days)" if days > 1 else "")
         else:
             when = f"{start:%a %d %b %Y %H:%M}–{end:%H:%M}"
-        self.notify(f"Added “{values['subject']}” to your calendar: {when}")
+        n = len(values.get("attendees", []))
+        rooms = ", ".join(r.name for r in values.get("rooms", []))
+        if n or rooms:
+            sent = [f"{n} attendee{'s' if n != 1 else ''}"] if n else []
+            sent += [rooms] if rooms else []
+            self.notify(f"“{values['subject']}”, {when}: invitation sent to {' and '.join(sent)}")
+            self.load_calendar_range()
+        else:
+            self.notify(f"Added “{values['subject']}” to your calendar: {when}")
         self._close_event_panel()
 
     def on_event_from_email_panel_teams_requested(
@@ -976,10 +1095,47 @@ class EwstuiApp(App):
             v["subject"],
             v["start"],
             v["end"],
+            # rooms invited as attendees, which books them
+            attendees=[*v["attendees"], *[r.email for r in v["rooms"]]] or None,
             location=v["location"],
-            content=panel.detail.body_text or "",
+            content=v["notes"] if v.get("notes") is not None else panel.detail.body_text or "",
         )
         self._close_event_panel()
+
+    def on_event_from_email_panel_room_requested(
+        self, event: EventFromEmailPanel.RoomRequested
+    ) -> None:
+        """Ctrl+R in the event-from-email panel: the room finder on its day,
+        with its attendees; the slot picked goes back into the panel."""
+        panel = (
+            event.control
+            if isinstance(event.control, EventFromEmailPanel)
+            else self.screen.query_one(EventFromEmailPanel)
+        )
+
+        def _picked(result: dict | None) -> None:
+            if result is None or not panel.is_attached:
+                return
+            panel.set_room(result["rooms"], result["start"], result["end"], result["attendees"])
+            names = ", ".join(r.name for r in result["rooms"])
+            self.notify(
+                f"{names}, {result['start']:%a %d %b %H:%M}–{result['end']:%H:%M}: Ctrl+S books it"
+            )
+
+        finder = FindRoomScreen(
+            self.config.rooms,
+            self.calendar_client.rooms_day,
+            today=event.day,
+            search=self.calendar_client.search_rooms,
+            on_room_added=self._save_found_room,
+            free_busy=self.calendar_client.people_free_busy,
+            me=getattr(self.mail_client, "my_address", "") or self.config.email or "",
+            attendees=event.attendees,
+            attendee_names=panel.detail.names,
+            duration=event.duration,
+        )
+        self._give_people_lookup(finder)  # attendees: Tab / Ctrl+Space look a name up
+        self.push_screen(finder, _picked)
 
     def on_event_from_email_panel_closed(self, event: EventFromEmailPanel.Closed) -> None:
         self._close_event_panel()
@@ -1043,7 +1199,7 @@ class EwstuiApp(App):
         )
         self.push_screen(
             InviteResponseScreen(
-                detail.subject, meeting, self._invite_day(detail), organizer_name=organizer
+                detail.subject, meeting, self._get_invite_events(detail), organizer_name=organizer
             ),
             _on_result,
         )
@@ -2498,7 +2654,7 @@ class EwstuiApp(App):
         popup, detail = event.popup, event.detail
         meeting = build_meeting_info(detail)
         # Your calendar that day, for the clashes (looked up, or cached).
-        day_events = self._invite_day(SimpleNamespace(id=detail.id, meeting=meeting))
+        day_events = self._get_invite_events(SimpleNamespace(id=detail.id, meeting=meeting))
 
         def _on_result(result: dict | None) -> None:
             if result is None:
@@ -2846,6 +3002,36 @@ class EwstuiApp(App):
         self.calendar_client.delete_event(event.event_id)
         self.notify("Event deleted")
         self.load_calendar_range()
+
+    def on_calendar_view_date_jump_requested(self, event: CalendarView.DateJumpRequested) -> None:
+        self._show_calendar_date(event.day)
+
+    def on_calendar_view_go_to_date_requested(self, event: CalendarView.GoToDateRequested) -> None:
+        """D: the go-to-date popup, starting on the week shown."""
+
+        def _picked(day: date | None) -> None:
+            if day is not None:
+                self._show_calendar_date(day)
+
+        shown = self.calendar_range_start.date()
+        today = date.today()
+        start = today if shown <= today < shown + timedelta(days=7) else shown
+        self.push_screen(GoToDateScreen(start), _picked)
+
+    def _show_calendar_date(self, day: date) -> None:
+        """Show the working week of `day` (the coming one at the weekend),
+        with the week grid's cursor on it.
+
+        Parameters
+        ----------
+        day : date
+            The day to go to.
+        """
+        self.calendar_range_start = datetime.combine(working_week_start(day), time.min)
+        self.load_calendar_range()
+        self.query_one("#calendar-week", WeekGrid).show_day(day)
+        if day.weekday() >= 5:
+            self.notify(f"{day:%a %d %b} is a weekend day: showing the week after")
 
     def on_calendar_view_range_shift_requested(
         self, event: CalendarView.RangeShiftRequested

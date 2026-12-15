@@ -8,6 +8,19 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `c` (event from an email) invites everyone on the email by default:
+  its sender, To and Cc (without you) fill a new invite field, and
+  Ctrl+S sends them invitations (empty the field for an event in your
+  calendar only). Ctrl+R opens the room finder from the panel, with
+  them as attendees, and the room and time picked there are booked with
+  the meeting. A meeting's notes start as a short "Re: <subject>" rather
+  than the whole email, and Ctrl+E edits them.
+  [\#41](https://github.com/leifdenby/ewstui/pull/41), @leifdenby
+- Calendar: `D` goes to a date — browse a month calendar (`[`/`]` a
+  month) or type one (`14 feb`, `+8w`, `in 2 months`) — e.g. to see if
+  you're free two months from now; `t` goes back to today. Works in the
+  agenda list and the week grid (cursor on the day).
+  [\#42](https://github.com/leifdenby/ewstui/pull/42), @leifdenby
 - An email with a table is handed to the agent (and written by `ewstui export`)
   with the table as a Markdown table, instead of one cell per line as in
   Exchange's plain-text version.
@@ -16,7 +29,6 @@ numbers [Semantic Versioning](https://semver.org/).
   cells bold), also when each cell holds paragraphs as Outlook writes
   them, instead of every cell on its own line.
   [\#43](https://github.com/leifdenby/ewstui/pull/43), @leifdenby
-
 - Attendees can be looked up by name like an email's To / Cc, both in
   the new-event screen and in the room finder (after `a`): type a name
   and press Tab (or Ctrl+Space) to find the person in your address book
@@ -42,6 +54,29 @@ numbers [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A meeting invite's card (and the respond popup, `i`) now lists
+  all-day events in your calendar (holidays, out of office) among its
+  clashes, one clash per line ("all day Holiday", "10:00–10:15 Standup").
+  An all-day invite now shows what it clashes with on every day it covers,
+  instead of only "Clash: all-day meeting".
+  [\#38](https://github.com/leifdenby/ewstui/pull/38), @leifdenby
+- All-day events that span several days now show on their last day too
+  (calendar week and month views, the new-event panel's clashes, invite
+  cards). exchangelib gives an all-day event's last day as its end, and
+  ewstui read that as an exclusive end. All-day events made with `c` on an
+  email were also saved one day too long in Exchange: since their end was
+  given as a date, exchangelib added another day to it. That is fixed too,
+  but events already created that way stay a day too long and need
+  correcting in Outlook. `ewstui calendar add` was not affected, and
+  `ewstui calendar` output is unchanged (an all-day event's end is still
+  its last day).
+  [\#39](https://github.com/leifdenby/ewstui/pull/39), @leifdenby
+- The new-event-from-email panel (`c`) now lists every event in your
+  calendar that the new event clashes with, one per line, on every day it
+  covers. All-day events are included. Before, an all-day event (the
+  default for a save-the-date with no times) only said "Clash: all-day
+  meeting", and a range of days showed only the first day.
+  [\#37](https://github.com/leifdenby/ewstui/pull/37), @leifdenby
 - Archiving, deleting or moving an unread email (and undoing that) no
   longer brings up a "New mail" notification for the folder it landed in;
   only mail that actually arrives is announced.

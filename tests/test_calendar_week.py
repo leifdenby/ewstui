@@ -112,3 +112,66 @@ async def test_the_cursor_steps_over_the_gaps(tmp_path):
         assert not any(k.startswith(GAP) for k in visited)
         assert visited[:4] == ["m2", "empty:2026-09-29", "w1", "empty:2026-10-01"]
         assert visited[4:] == ["w1", "empty:2026-09-29", "m2", "m1"]
+
+
+# -- D: go to a date, t: today ------------------------------------------------
+
+
+async def test_d_goes_to_a_typed_date_and_t_comes_back(tmp_path):
+    from ewstui.goto_date import GoToDateScreen
+
+    app, calendar = make_app(tmp_path)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("3")
+        await pilot.pause()
+        app.query_one("#calendar", CalendarView).focus()
+        await pilot.press("D")
+        await pilot.pause()
+        assert isinstance(app.screen, GoToDateScreen)
+        await pilot.press("tab", *"2026-12-03", "enter")  # a Thursday
+        await pilot.pause()
+        assert not isinstance(app.screen, GoToDateScreen)
+        assert calendar.ranges[-1][0].date() == date(2026, 11, 30)
+        await pilot.press("t")
+        await pilot.pause()
+        assert calendar.ranges[-1][0].date() == working_week_start(date.today())
+
+
+async def test_d_browses_months_in_the_week_grid(tmp_path):
+    from ewstui.widgets.week_grid import WeekGrid
+
+    app, calendar = make_app(tmp_path)
+    app.config.calendar_view = "week"
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("3")
+        await pilot.pause()
+        grid = app.query_one("#calendar-week", WeekGrid)
+        grid.focus()
+        await pilot.press("D", "]", "]", "l", "enter")  # two months on, a day later
+        await pilot.pause()
+        target = date(2026, 11, 29)  # Mon 28 Sep + 2 months + 1 day: a Sunday
+        assert calendar.ranges[-1][0].date() == working_week_start(target)
+        await pilot.press("D", "h", "enter")  # back to the Saturday: still that week
+        await pilot.pause()
+        await pilot.press("D", "k", "l", "enter")  # Tue of the week before
+        await pilot.pause()
+        day = date(2026, 11, 24)
+        assert calendar.ranges[-1][0].date() == date(2026, 11, 23)
+        assert grid.days[grid.cursor_day] == day
+
+
+async def test_escape_or_a_bad_date_stays_put(tmp_path):
+    from ewstui.goto_date import GoToDateScreen
+
+    app, calendar = make_app(tmp_path)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.press("3")
+        await pilot.pause()
+        app.query_one("#calendar", CalendarView).focus()
+        before = len(calendar.ranges)
+        await pilot.press("D", "tab", *"soon", "enter")
+        await pilot.pause()
+        assert isinstance(app.screen, GoToDateScreen)  # still asking
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, GoToDateScreen) and len(calendar.ranges) == before

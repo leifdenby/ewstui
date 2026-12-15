@@ -153,6 +153,8 @@ class WeekGrid(Widget, can_focus=True):
         Binding("T", "open_in_teams", "Open in Teams"),
         Binding("[", "shift_range(-1)", "Earlier", show=False),
         Binding("]", "shift_range(1)", "Later", show=False),
+        Binding("t", "today", "Today", show=False),
+        Binding("D", "go_to_date", "Go to date", show=False),
         Binding("v", "toggle_view", "Agenda", show=False),
     ]
 
@@ -419,6 +421,30 @@ class WeekGrid(Widget, can_focus=True):
             -1 or 1.
         """
         self.post_message(CalendarView.RangeShiftRequested(direction))
+
+    def action_today(self) -> None:
+        """t: back to this week."""
+        self.post_message(CalendarView.DateJumpRequested(date.today()))
+
+    def action_go_to_date(self) -> None:
+        """D: go to a date (popup)."""
+        self.post_message(CalendarView.GoToDateRequested())
+
+    def show_day(self, day: date) -> None:
+        """Put the cursor on `day` (if shown), on its first event.
+
+        Parameters
+        ----------
+        day : date
+            The day.
+        """
+        if day not in self.days:
+            return
+        self.cursor_day = self.days.index(day)
+        self.cursor_event_id = None
+        self._select_event_near_row(None)
+        self._scroll_to_cursor()
+        self.refresh()
 
     def action_toggle_view(self) -> None:
         """v: back to the agenda list."""

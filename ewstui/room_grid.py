@@ -402,6 +402,9 @@ class FindRoomScreen(PeopleLookup, ModalScreen[dict | None]):
         on_room_added=None,
         free_busy=None,
         me: str = "",
+        attendees: list[str] | None = None,
+        attendee_names: dict[str, str] | None = None,
+        duration: timedelta | None = None,
     ) -> None:
         super().__init__()
         self._rooms = list(rooms)
@@ -413,8 +416,13 @@ class FindRoomScreen(PeopleLookup, ModalScreen[dict | None]):
         # free/busy), never removable, and not in "attendees" (you're the
         # organiser). "": not known, no row.
         self._me = me
-        self.attendees: list[str] = []  # the people to invite, without you
-        self._names: dict[str, str] = {}  # address (casefolded) -> name, from lookups
+        # The people to invite, without you (to start with: e.g. everyone on
+        # the email an event is being made from).
+        mine = me.casefold()
+        self.attendees: list[str] = [a for a in attendees or [] if a.casefold() != mine]
+        # address (casefolded) -> name, from lookups (or given)
+        self._names = {a.casefold(): n for a, n in (attendee_names or {}).items()}
+        self._duration_minutes = int(duration.total_seconds() // 60) if duration else 60
         # (day, address casefolded) -> RoomAvailability; None while being looked up
         self._people: dict[tuple[date, str], RoomAvailability | None] = {}
         self._now_fixed = now is not None  # tests pin "now"; otherwise r refreshes it
@@ -438,7 +446,7 @@ class FindRoomScreen(PeopleLookup, ModalScreen[dict | None]):
                 yield Label("Date")
                 yield Input(value=self._day.isoformat(), placeholder="YYYY-MM-DD", id="room-date")
                 yield Label("Duration (min)")
-                yield Input(value="60", placeholder="60", id="room-duration")
+                yield Input(value=str(self._duration_minutes), placeholder="60", id="room-duration")
             yield RoomGrid(id="room-grid", cursor_type="cell", zebra_stripes=True)
             yield Label("", id="room-status", markup=False)
             yield Label(

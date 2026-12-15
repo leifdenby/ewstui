@@ -27,23 +27,82 @@ RESPONSES = {
 }
 
 
+def find_clashing_events(
+    events: list[EventSummary], start: datetime, end: datetime
+) -> list[EventSummary]:
+    """Every event overlapping [start, end), all-day ones included, once
+    each (an event spanning several looked-up days comes back once per
+    day), earliest first.
+
+    Parameters
+    ----------
+    events : list[EventSummary]
+        Your calendar on the days the event covers.
+    start, end : datetime
+        The event to check (for an all-day one: midnight to midnight after
+        its last day).
+
+    Returns
+    -------
+    list[EventSummary]
+        The clashing events, all-day ones first on each day.
+    """
+    seen: dict[str, EventSummary] = {}
+    for e in events:
+        if e.start < end and e.end > start:
+            seen.setdefault(e.id, e)
+    return sorted(seen.values(), key=lambda e: (e.start.date(), not e.is_all_day, e.start))
+
+
+def format_clash(event: EventSummary, with_day: bool) -> str:
+    """ "10:00–11:00 Standup", "all day Offsite", or with the day in front
+    ("Tue 14 Oct 10:00–11:00 Standup") when the event checked spans several days.
+
+    Parameters
+    ----------
+    event : EventSummary
+        The clashing event.
+    with_day : bool
+        Put the event's (first) day in front.
+
+    Returns
+    -------
+    str
+        One line describing the event.
+    """
+    if event.is_all_day:
+        last = (event.end - timedelta(days=1)).date()
+        when = "all day" if last <= event.start.date() else f"all day until {last:%a %d %b}"
+    elif event.end.date() != event.start.date():
+        when = f"{event.start:%H:%M}–{event.end:%a %d %b %H:%M}"
+    else:
+        when = f"{event.start:%H:%M}–{event.end:%H:%M}"
+    day = f"{event.start:%a %d %b} " if with_day else ""
+    return f"{day}{when} {event.subject}"
+
+
 def conflicts(events: list[EventSummary], info: MeetingInfo) -> list[EventSummary]:
-    """Your timed events overlapping the meeting, earliest first. The
-    meeting's own entry (Exchange adds an invite to your calendar as
-    tentative) isn't a conflict."""
-    if info.start is None or info.end is None or info.is_all_day:
+    """Your events overlapping the meeting, all-day ones included, each once,
+    earliest first (all-day ones first on each day). The meeting's own entry
+    (Exchange adds an invite to your calendar as tentative) isn't a conflict.
+
+    Parameters
+    ----------
+    events : list[EventSummary]
+        Your calendar on the meeting's day(s).
+    info : MeetingInfo
+        The meeting (for an all-day one, start and end run from midnight to
+        midnight after its last day).
+
+    Returns
+    -------
+    list[EventSummary]
+        The clashing events; empty if the meeting has no time.
+    """
+    if info.start is None or info.end is None:
         return []
-    return sorted(
-        (
-            e
-            for e in events
-            if not e.is_all_day
-            and e.id != info.calendar_item_id
-            and e.start < info.end
-            and e.end > info.start
-        ),
-        key=lambda e: e.start,
-    )
+    others = [e for e in events if e.id != info.calendar_item_id]
+    return find_clashing_events(others, info.start, info.end)
 
 
 def _duration(start: datetime, end: datetime) -> str:
@@ -154,8 +213,28 @@ def availability_lines(
     hours: tuple[time, time] = DEFAULT_WORK_HOURS,
     colors: dict | None = None,
 ) -> list[Content]:
-    """ "Clash" (what it overlaps in your calendar) and the day strip, or a
-    "checking your calendar…" line while `events` is still None."""
+    """ "Clash" (everything it overlaps in your calendar, all-day events
+    too, one per line) and the day strip, or a "checking your calendar…"
+    line while `events` is still None.
+
+    Parameters
+    ----------
+    info : MeetingInfo
+        The meeting.
+    events : list[EventSummary] or None
+        Your calendar on the meeting's day(s), or None while it's looked up.
+    width : int
+        The width to draw in.
+    hours : tuple[time, time]
+        Your working day, for the day strip.
+    colors : dict or None
+        Theme colours overriding the defaults.
+
+    Returns
+    -------
+    list[Content]
+        The lines; empty if the meeting has no time.
+    """
     c = {**COLORS, **(colors or {})}
     if info.start is None:
         return []
@@ -163,17 +242,16 @@ def availability_lines(
         return [
             _label("Clash", c) + Content.from_markup(f"[{c['tux-dim']}]checking your calendar…[/]")
         ]
-    clashing = conflicts(events, info)
-    if clashing:
-        text = ", ".join(f"{e.subject} {e.start:%H:%M}–{e.end:%H:%M}" for e in clashing)
-        line = _label("Clash", c) + Content.from_markup(f"[{c['warning']}]$t[/]", t=text)
-    elif info.is_all_day:
-        line = _label("Clash", c) + Content.from_markup(f"[{c['tux-dim']}]all-day meeting[/]")
-    else:
-        line = _label("Clash", c) + Content.from_markup(f"[{c['success']}]none — you're free[/]")
     indent = Content(" " * LABEL_WIDTH)
+    clashing = conflicts(events, info)
+    with_day = info.end is not None and info.end - info.start > timedelta(days=1)
+    lines = [
+        (_label("Clash", c) if i == 0 else indent)
+        + Content.from_markup(f"[{c['warning']}]$t[/]", t=format_clash(e, with_day))
+        for i, e in enumerate(clashing)
+    ] or [_label("Clash", c) + Content.from_markup(f"[{c['success']}]none — you're free[/]")]
     strip = day_strip(events, info, max(10, width - LABEL_WIDTH), hours, c)
-    return [line] + [indent + part for part in strip]
+    return lines + [indent + part for part in strip]
 
 
 def response_line(info: MeetingInfo, colors: dict | None = None) -> Content:

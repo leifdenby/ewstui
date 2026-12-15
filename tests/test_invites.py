@@ -53,16 +53,32 @@ def invite(start=at(10), end=at(11), **kw) -> MeetingInfo:
 # -- pure functions -------------------------------------------------------
 
 
-def test_conflicts_skip_the_meetings_own_entry_and_all_day_events():
+def test_conflicts_skip_the_meetings_own_entry_but_include_all_day_events():
     events = [
         event("e2", "1:1", at(10, 30), at(11)),
         event("e1", "Standup", at(10), at(10, 15)),
         event("placeholder", "Sprint planning", at(10), at(11)),
         event("hol", "Holiday", DAY, DAY + timedelta(days=1), all_day=True),
         event("e3", "Later", at(11), at(12)),  # starts as it ends: no clash
+        event("prev", "Yesterday", DAY - timedelta(days=1), DAY, all_day=True),  # ends as it starts
     ]
     clashing = conflicts(events, invite(calendar_item_id="placeholder"))
-    assert [e.subject for e in clashing] == ["Standup", "1:1"]
+    assert [e.subject for e in clashing] == ["Holiday", "Standup", "1:1"]
+
+
+def test_conflicts_for_an_all_day_invite():
+    offsite = invite(
+        start=DAY, end=DAY + timedelta(days=2), is_all_day=True, calendar_item_id="placeholder"
+    )
+    events = [
+        event("placeholder", "Offsite", DAY, DAY + timedelta(days=2), all_day=True),
+        event("e1", "Standup", at(10), at(10, 15)),
+        event("ooo", "Out of office", DAY, DAY + timedelta(days=1), all_day=True),
+        event("e4", "Next day", at(9) + timedelta(days=1), at(10) + timedelta(days=1)),
+        event("e5", "After", DAY + timedelta(days=2), DAY + timedelta(days=2, hours=1)),
+    ]
+    clashing = conflicts(events, offsite)
+    assert [e.subject for e in clashing] == ["Out of office", "Standup", "Next day"]
 
 
 def test_when_text():
@@ -111,8 +127,28 @@ def test_card_for_an_unanswered_invite():
     assert lines[0] == "When  Tue 29 Sep 2026 10:00–11:00 (1 h) · recurring"
     assert lines[1] == "Where Room 4B"
     assert lines[2] == "You   Not answered yet · i to respond"
-    assert lines[3] == "Clash Standup 10:00–10:15"
+    assert lines[3] == "Clash 10:00–10:15 Standup"
     assert "×" in lines[5] and set(lines[6]) == {"─"}
+
+
+def test_card_lists_all_day_clashes_one_per_line():
+    holiday = event("hol", "Holiday", DAY, DAY + timedelta(days=1), all_day=True)
+    standup = event("e1", "Standup", at(10), at(10, 15))
+    lines = render_invite_card(invite(), [standup, holiday], 80).plain.splitlines()
+    assert lines[2] == "Clash all day Holiday"
+    assert lines[3] == "      10:00–10:15 Standup"
+    # An all-day invite: its clashes, not "all-day meeting" or "00:00–00:00".
+    one_day = invite(start=DAY, end=DAY + timedelta(days=1), is_all_day=True)
+    plain = render_invite_card(one_day, [standup, holiday], 80).plain
+    assert "Clash all day Holiday" in plain and "10:00–10:15 Standup" in plain
+    assert "00:00" not in plain and "all-day meeting" not in plain
+    # Over several days, each clash has its day in front.
+    two_days = invite(start=DAY, end=DAY + timedelta(days=2), is_all_day=True)
+    plain = render_invite_card(two_days, [standup, holiday], 80).plain
+    assert "Clash Tue 29 Sep all day Holiday" in plain
+    assert "Tue 29 Sep 10:00–10:15 Standup" in plain
+    free = render_invite_card(two_days, [], 80).plain
+    assert "none — you're free" in free
 
 
 def test_card_while_the_calendar_is_being_checked_and_when_free():
@@ -398,7 +434,25 @@ async def test_invite_card_with_clash_and_tagged_in_the_list(tmp_path):
         assert str(table.get_row("can1")[-1]) == "cancelled · Canceled: Friday retro"
         text = body(app)
         assert "Where Room 4B" in text and "Not answered yet · i to respond" in text
-        assert "Clash 1:1 with manager 14:00–14:30" in text  # the demo calendar's 1:1
+        assert "Clash 14:00–14:30 1:1 with manager" in text  # the demo calendar's 1:1
+
+
+async def test_a_multi_day_invite_looks_up_every_day(tmp_path):
+    app = make_app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(app, pilot)
+        today = datetime.combine(datetime.now().date(), datetime.min.time())
+        meeting = invite(start=today, end=today + timedelta(days=3), is_all_day=True)
+        detail = SimpleNamespace(id="multi", meeting=meeting)
+        app._invite_days.clear()
+        assert app._get_invite_events(detail) is None  # looked up now
+        await settle(app, pilot)
+        days = [today.date() + timedelta(days=i) for i in range(3)]
+        assert all(d in app._invite_days for d in days)
+        assert today.date() + timedelta(days=3) not in app._invite_days
+        events = app._get_invite_events(detail)
+        assert events == [e for d in days for e in app._invite_days[d]]
+        assert "1:1 with manager" in {e.subject for e in conflicts(events, meeting)}
 
 
 async def test_i_then_a_accepts_archives_and_u_brings_the_email_back(tmp_path):
