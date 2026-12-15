@@ -121,7 +121,7 @@ def test_head_style_script_and_hidden_are_skipped() -> None:
 
 def test_table_rows_and_cells() -> None:
     html = "<table><tr><td>a</td><td>b</td></tr><tr><td></td><td>c</td></tr></table>"
-    assert render_html(html).plain == "a  b\nc"
+    assert render_html(html).plain == "a  b\n   c"
 
 
 def test_links_are_underlined_and_clickable() -> None:
@@ -188,6 +188,58 @@ def test_broken_html_does_not_raise() -> None:
     )
 
 
+OUTLOOK_TABLE = """
+<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style>p{margin:0}</style></head>
+<body lang="EN-GB" link="#0563C1"><div class="WordSection1">
+<p class="MsoNormal"><span style="font-size:11.0pt">Update of the list:<o:p></o:p></span></p>
+<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" width="600"
+ style="width:450.0pt;border-collapse:collapse"><tbody>
+<tr style="height:15.0pt">
+<td width="40" style="width:30pt;padding:0cm 5.4pt"><p class="MsoNormal"><b>#</b><o:p></o:p></p></td>
+<td width="120" style="padding:0cm 5.4pt;background:#D9E2F3"><p class="MsoNormal"><b>Date</b><o:p></o:p></p></td>
+<td width="200" style="padding:0cm 5.4pt"><p class="MsoNormal"><b>In-focus</b><o:p></o:p></p></td></tr>
+<tr><td style="padding:0cm 5.4pt"><p class="MsoNormal">1<o:p></o:p></p></td>
+<td style="padding:0cm 5.4pt"><p class="MsoNormal">Mon 11 Jan<o:p></o:p></p></td>
+<td style="padding:0cm 5.4pt"><p class="MsoNormal"><a href="mailto:a@x.example">Kasper</a><o:p></o:p></p></td></tr>
+<tr><td colspan="2" style="padding:0cm 5.4pt"><p class="MsoNormal">No session<o:p></o:p></p></td>
+<td rowspan="1" valign="top"><table><tr><td><p>nested</p></td><td><p>cell</p></td></tr></table></td></tr>
+</tbody></table>
+<p class="MsoNormal"><o:p>&nbsp;</o:p></p><p class="MsoNormal">Best wishes</p></div></body></html>
+"""
+
+
+def test_outlook_table_lines_up_in_columns() -> None:
+    """A table as Outlook writes it: attributes everywhere, <o:p>, <tbody>, colspan, a nested table."""
+    lines = render_html(OUTLOOK_TABLE).plain.split("\n")
+    assert lines[0] == "Update of the list:"
+    assert lines[1].split() == ["#", "Date", "In-focus"]
+    assert lines[2].split() == ["1", "Mon", "11", "Jan", "Kasper"]
+    assert lines[3].split() == ["No", "session", "nested", "cell"]
+    assert lines[-1] == "Best wishes"
+    # the third column starts at the same place in every row
+    assert lines[1].index("In-focus") == lines[2].index("Kasper")
+
+
+def test_table_is_bold_in_header_and_links_survive() -> None:
+    content = render_html(OUTLOOK_TABLE)
+    assert style_at(content, "Date").bold
+    assert style_at(content, "Kasper").link == "mailto:a@x.example"
+
+
+def test_table_never_raises_on_odd_markup() -> None:
+    for html in (
+        "<table>",
+        "<table><tr>",
+        "<table><td>x",
+        "<table><tr><td>a</td></table></td></tr>",
+        "<table><tr><td colspan='x'>a</td><td colspan='0'>b</td></tr></table>",
+        "<table><caption>c</caption><tr><th>h</th></tr></table>",
+        "</table><table><tr><td>a</td></tr></table></table>",
+        "<table style='display:none'><tr><td>hidden</td></tr></table>shown",
+    ):
+        render_html(html)
+
+
 # -- in the reading pane ---------------------------------------------------
 
 
@@ -218,3 +270,43 @@ async def test_preview_shows_html_and_H_toggles_plain_text(app: EwstuiApp) -> No
         await pilot.pause()
         assert "FORMATTED version" in preview_text(app)
         assert app.query_one("#preview", PreviewPane).show_plain_text is False
+
+
+def test_table_cells_with_paragraphs_stay_in_columns() -> None:
+    """Outlook wraps every cell's text in <p>; the cells must still line up."""
+    html = (
+        "<table><tr><td><p>#</p></td><td><p>Date</p></td></tr>"
+        "<tr><td><p>10</p></td><td><p>Mon 11 Jan</p></td></tr></table>"
+    )
+    assert render_html(html).plain == "#   Date\n10  Mon 11 Jan"
+
+
+def test_table_header_cells_are_bold_and_text_around_it_is_kept() -> None:
+    content = render_html("before<table><tr><th>H</th><td>v</td></tr></table>after")
+    assert content.plain == "before\nH  v\nafter"
+    assert style_at(content, "H").bold
+
+
+def test_table_cells_with_attributes_render() -> None:
+    """Cells with attributes (class, style, colspan) used to crash the renderer."""
+    html = (
+        '<table class="x"><tr><td style="color:red" colspan="2">wide</td></tr>'
+        '<tr><td class="a">1</td><td align="right">2</td></tr></table>'
+    )
+    assert render_html(html).plain == "wide\n1  2"
+
+
+async def test_preview_falls_back_to_plain_text_when_rendering_fails(
+    app: EwstuiApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bug in the HTML renderer must not crash the app."""
+
+    def explode(*args: object, **kwargs: object) -> Content:
+        raise ValueError("boom")
+
+    monkeypatch.setattr("ewstui.widgets.preview.render_html", explode)
+    async with app.run_test(size=(120, 30)) as pilot:
+        await pilot.pause()
+        await pilot.press("l")
+        await pilot.pause()
+        assert "PLAIN version" in preview_text(app)

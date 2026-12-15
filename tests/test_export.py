@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pytest
 
-from ewstui import export
+from ewstui import ews_client, export
 from ewstui.__main__ import main
 from ewstui.demo_backend import DemoMailClient
 from ewstui.ews_client import FolderSummary
@@ -280,3 +280,39 @@ def test_command_line_rejects_folder_with_message(tmp_path):
         )
     with pytest.raises(SystemExit):
         main(["export", "Inbox", "--thread", "--out", str(tmp_path / "x"), *common])
+
+
+TABLE_HTML = (
+    "<html><body><p>Update:</p><table><tr><th>#</th><th>Date</th></tr>"
+    "<tr><td>1</td><td>Mon 11 Jan</td></tr></table></body></html>"
+)
+
+
+def make_table_detail(body_html: str) -> ews_client.MessageDetail:
+    """An email whose plain text has the table flattened, one cell per line."""
+    return ews_client.MessageDetail(
+        id="t1",
+        changekey="k",
+        subject="Table",
+        sender="a@x.example",
+        received=datetime(2026, 12, 15, 9, 0),
+        to=["b@x.example"],
+        is_read=True,
+        has_attachments=False,
+        body_text="Update:\n\n#\n\nDate\n\n1\n\nMon 11 Jan\n",
+        body_html=body_html,
+    )
+
+
+def test_message_text_keeps_a_table_as_a_markdown_table() -> None:
+    """An email with an HTML table is written with the table, not one cell per line."""
+    text = export.message_text(make_table_detail(TABLE_HTML), [])
+    assert "| # | Date |" in text
+    assert "| 1 | Mon 11 Jan |" in text
+
+
+def test_message_text_uses_plain_text_without_a_table() -> None:
+    """Emails without a table keep Exchange's plain-text body."""
+    text = export.message_text(make_table_detail("<p>Update</p>"), [])
+    assert text.endswith("Mon 11 Jan\n")
+    assert "|" not in text

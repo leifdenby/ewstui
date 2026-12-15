@@ -21,6 +21,14 @@ numbers [Semantic Versioning](https://semver.org/).
   you're free two months from now; `t` goes back to today. Works in the
   agenda list and the week grid (cursor on the day).
   [\#42](https://github.com/leifdenby/ewstui/pull/42), @leifdenby
+- An email with a table is handed to the agent (and written by `ewstui export`)
+  with the table as a Markdown table, instead of one cell per line as in
+  Exchange's plain-text version.
+  [\#43](https://github.com/leifdenby/ewstui/pull/43), @leifdenby
+- Tables in an email show as aligned columns in the reading pane (header
+  cells bold), also when each cell holds paragraphs as Outlook writes
+  them, instead of every cell on its own line.
+  [\#43](https://github.com/leifdenby/ewstui/pull/43), @leifdenby
 - Attendees can be looked up by name like an email's To / Cc, both in
   the new-event screen and in the room finder (after `a`): type a name
   and press Tab (or Ctrl+Space) to find the person in your address book
