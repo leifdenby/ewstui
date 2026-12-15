@@ -12,12 +12,13 @@ numbers [Semantic Versioning](https://semver.org/).
   `--interval N` days or weeks, ending `--until DATE` or after
   `--count N`, and without the occurrences given with `--skip DATE`
   (e.g. holidays). `--dry-run` shows how many occurrences it has.
-  @leifdenby
+  [\#44](https://github.com/leifdenby/ewstui/pull/44), @leifdenby
 - `ewstui calendar invite` adds required and optional attendees and
   rooms to an event already in your calendar, or to its whole series,
   leaving the rest (e.g. Outlook's Teams details) as it is. Rooms can be
   given by name; only those added get the invitation, and only with
-  `--send-invites`. @leifdenby
+  `--send-invites`.
+  [\#44](https://github.com/leifdenby/ewstui/pull/44), @leifdenby
 - `c` (event from an email) invites everyone on the email by default:
   its sender, To and Cc (without you) fill a new invite field, and
   Ctrl+S sends them invitations (empty the field for an event in your
