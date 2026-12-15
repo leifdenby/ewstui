@@ -334,6 +334,21 @@ class EventDetail(EventSummary):
     allows_new_time: bool = True  # False when the organizer turned off proposing a new time
 
 
+@dataclass
+class InviteTarget:
+    """The event (or series) ``calendar invite`` adds people and rooms to
+    (CalendarClient.get_invite_target)."""
+
+    subject: str
+    start: datetime  # the event's, or the series' first occurrence's
+    is_series: bool
+    location: str
+    is_online_meeting: bool  # a Teams meeting
+    required: list[str] = field(default_factory=list)
+    optional: list[str] = field(default_factory=list)
+    resources: list[str] = field(default_factory=list)  # rooms
+
+
 # Mail folders don't only hold Messages: Drafts can hold unsent meeting
 # invites (CalendarItem), and other folders contacts, tasks, etc. Those
 # lack sender/is_read/to_recipients, so read fields defensively.
@@ -1659,7 +1674,12 @@ class CalendarClient:
         else:
             item.save()
 
-    def save_new_event(self, fields: dict, send_invitations: bool = False) -> str:
+    def save_new_event(
+        self,
+        fields: dict,
+        send_invitations: bool = False,
+        skip_occurrences: list[int] | None = None,
+    ) -> str:
         """Save a new event to your calendar (`ewstui calendar add`). Not
         retried: a repeat would create it twice.
 
@@ -1667,24 +1687,148 @@ class CalendarClient:
         ----------
         fields : dict
             ``CalendarItem`` fields, from
-            ``cli_calendar_add.build_calendar_item_fields``.
+            ``cli_calendar_add.build_calendar_item_fields`` (with
+            ``recurrence`` for a series).
         send_invitations : bool
             Send its attendees invitations; otherwise the meeting is only
             saved (Outlook can send them later).
+        skip_occurrences : list[int] or None
+            For a series: the 1-based numbers of occurrences to delete
+            right after saving it (no cancellations are sent).
 
         Returns
         -------
         str
-            The new event's EWS item id.
+            The new event's EWS item id (the series' for a recurring one).
         """
         from exchangelib import CalendarItem
         from exchangelib.items import SEND_TO_ALL_AND_SAVE_COPY, SEND_TO_NONE
+        from exchangelib.properties import OccurrenceItemId
 
         item = CalendarItem(account=self.account, folder=self.account.calendar, **fields)
         item.save(
             send_meeting_invitations=SEND_TO_ALL_AND_SAVE_COPY if send_invitations else SEND_TO_NONE
         )
+        # Last first, so a deletion can't renumber the ones still to go.
+        # No change key: each deletion changes the series'.
+        for index in sorted(skip_occurrences or [], reverse=True):
+            occurrence = CalendarItem(
+                account=self.account,
+                folder=self.account.calendar,
+                _id=OccurrenceItemId(id=item.id, instance_index=index),
+            )
+            try:
+                occurrence.delete(send_meeting_cancellations=SEND_TO_NONE)
+            except Exception as e:
+                raise RuntimeError(
+                    f"the series was added, but leaving out occurrence {index} failed "
+                    f"(delete the skipped days in Outlook): {e}"
+                ) from e
         return item.id
+
+    def _series_or_item(self, event_id: str) -> object:
+        """Fetch an event for changing it: the whole series if `event_id`
+        is one of its occurrences (or a changed one), else the event.
+
+        Parameters
+        ----------
+        event_id : str
+            An id as `list_events` gives it.
+
+        Returns
+        -------
+        exchangelib.CalendarItem
+        """
+        item = self.account.calendar.get(id=event_id)
+        if getattr(item, "type", None) in ("Occurrence", "Exception"):
+            master = item.recurring_master()
+            master.refresh()
+            return master
+        return item
+
+    @retry_on_dead_connection
+    def get_invite_target(self, event_id: str) -> InviteTarget:
+        """Describe the event (or its series) that ``calendar invite`` would
+        change: who and which rooms are on it already.
+
+        Parameters
+        ----------
+        event_id : str
+            An id as `list_events` gives it.
+
+        Returns
+        -------
+        InviteTarget
+        """
+        item = self._series_or_item(event_id)
+        return InviteTarget(
+            subject=item.subject or "(no subject)",
+            start=_to_local(item.start, self.tz),
+            is_series=getattr(item, "type", None) == "RecurringMaster",
+            location=item.location or "",
+            is_online_meeting=bool(getattr(item, "is_online_meeting", False)),
+            required=_addresses(item, "required_attendees"),
+            optional=_addresses(item, "optional_attendees"),
+            resources=_addresses(item, "resources"),
+        )
+
+    def add_to_event(
+        self,
+        event_id: str,
+        required: list[str],
+        optional: list[str],
+        resources: list[str],
+        location: str | None = None,
+        send_invitations: bool = False,
+    ) -> None:
+        """Add attendees and rooms to an event, or to its whole series
+        (``ewstui calendar invite``). Only those fields (and the location,
+        if given) change, so a Teams meeting's text stays as it is. Not
+        retried: a repeat could invite twice.
+
+        Parameters
+        ----------
+        event_id : str
+            An id as `list_events` gives it.
+        required, optional, resources : list[str]
+            Addresses to add (not already on the event).
+        location : str or None
+            New location; None leaves it.
+        send_invitations : bool
+            Send the added people and rooms the invitation (a room is
+            only booked once it gets it); otherwise they're only saved
+            on the event.
+        """
+        from exchangelib import Attendee, Mailbox
+        from exchangelib.items import SEND_TO_CHANGED_AND_SAVE_COPY, SEND_TO_NONE
+
+        def attendees(addresses: list[str]) -> list[object]:
+            return [
+                Attendee(mailbox=Mailbox(email_address=a), response_type="Unknown")
+                for a in addresses
+            ]
+
+        item = self._series_or_item(event_id)
+        fields = []
+        for name, added in (
+            ("required_attendees", required),
+            ("optional_attendees", optional),
+            ("resources", resources),
+        ):
+            if added:
+                setattr(item, name, list(getattr(item, name) or []) + attendees(added))
+                fields.append(name)
+        if location is not None:
+            item.location = location
+            fields.append("location")
+        if not fields:
+            return
+        item.save(
+            update_fields=fields,
+            send_meeting_invitations=SEND_TO_CHANGED_AND_SAVE_COPY
+            if send_invitations
+            else SEND_TO_NONE,
+        )
 
     @retry_on_dead_connection
     def get_event(self, event_id: str) -> EventDetail:

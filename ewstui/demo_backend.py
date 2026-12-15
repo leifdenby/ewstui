@@ -7,6 +7,7 @@ server to point at.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from .ews_client import (
     EventDetail,
     EventSummary,
     FolderSummary,
+    InviteTarget,
     MeetingInfo,
     MessageDetail,
     MessageSummary,
@@ -815,6 +817,8 @@ class DemoCalendarClient:
             str, str
         ] = {}  # event id -> your answer, once changed (respond_to_event)
         self.event_responses: list[dict] = []  # every answer given, for tests
+        # event id -> what `calendar invite` added (required/optional/resources/sent)
+        self.invited: dict[str, dict[str, list[str]]] = {}
 
         # Room bookings, keyed by room address. Room 4B is taken during the
         # 1:1 above; like real Exchange rooms, the subject shown is the
@@ -937,7 +941,11 @@ class DemoCalendarClient:
         needle = query.strip().casefold()
         if not needle:
             return []
-        hits = [RoomMatch(r, "room list") for r in DEMO_ROOM_LISTS if needle in r.name.casefold()]
+        hits = [
+            RoomMatch(r, "room list")
+            for r in DEMO_ROOM_LISTS
+            if needle in r.name.casefold() or needle in r.email.casefold()
+        ]
         hits += [RoomMatch(r, "directory") for r in DEMO_PEOPLE if needle in r.name.casefold()]
         return hits
 
@@ -1010,9 +1018,16 @@ class DemoCalendarClient:
                 BusySlot(start, end, "Busy", "Demo User")
             )
 
-    def save_new_event(self, fields: dict, send_invitations: bool = False) -> str:
+    def save_new_event(
+        self,
+        fields: dict,
+        send_invitations: bool = False,
+        skip_occurrences: list[int] | None = None,
+    ) -> str:
         """Add an event as `ewstui calendar add` does (see
-        CalendarClient.save_new_event), in the demo's naive local time.
+        CalendarClient.save_new_event), in the demo's naive local time. A
+        series is added as its occurrences (without the skipped ones), all
+        with the same id.
 
         Parameters
         ----------
@@ -1020,6 +1035,8 @@ class DemoCalendarClient:
             ``CalendarItem`` fields.
         send_invitations : bool
             Recorded in ``last_saved_event``; nothing is sent.
+        skip_occurrences : list[int] or None
+            1-based numbers of a series' occurrences to leave out.
 
         Returns
         -------
@@ -1029,21 +1046,105 @@ class DemoCalendarClient:
         start = datetime.fromtimestamp(fields["start"].timestamp())
         end = datetime.fromtimestamp(fields["end"].timestamp())
         event_id = f"e{len(self._events) + 1}"
-        self._events.append(
-            EventSummary(
-                id=event_id,
-                changekey="c1",
-                subject=fields["subject"],
-                start=start,
-                end=end,
-                location=fields.get("location") or "",
-                organizer="you@corp.example",
-                is_all_day=fields["is_all_day"],
-                show_as=fields["legacy_free_busy_status"],
+        offsets = [timedelta(0)]
+        recurrence = fields.get("recurrence")
+        if recurrence is not None:
+            from exchangelib.recurrence import WeeklyPattern
+
+            weekly = isinstance(recurrence.pattern, WeeklyPattern)
+            step = recurrence.pattern.interval * (7 if weekly else 1)
+            boundary = recurrence.boundary
+            last = getattr(boundary, "end", None)
+            number = getattr(boundary, "number", None)
+            offsets = []
+            while (number is None or len(offsets) < number) and (
+                last is None or (start + timedelta(days=step * len(offsets))).date() <= last
+            ):
+                offsets.append(timedelta(days=step * len(offsets)))
+            skipped = set(skip_occurrences or [])
+            offsets = [o for i, o in enumerate(offsets, 1) if i not in skipped]
+        for offset in offsets:
+            self._events.append(
+                EventSummary(
+                    id=event_id,
+                    changekey="c1",
+                    subject=fields["subject"],
+                    start=start + offset,
+                    end=end + offset,
+                    location=fields.get("location") or "",
+                    organizer="you@corp.example",
+                    is_all_day=fields["is_all_day"],
+                    show_as=fields["legacy_free_busy_status"],
+                )
             )
-        )
-        self.last_saved_event = {**fields, "send_invitations": send_invitations}
+        self.last_saved_event = {
+            **fields,
+            "send_invitations": send_invitations,
+            "skip_occurrences": list(skip_occurrences or []),
+        }
         return event_id
+
+    def get_invite_target(self, event_id: str) -> InviteTarget:
+        """Describe an event as CalendarClient.get_invite_target does; a
+        demo series is the first of its occurrences (they share an id).
+
+        Parameters
+        ----------
+        event_id : str
+            The event's id.
+
+        Returns
+        -------
+        InviteTarget
+        """
+        occurrences = [e for e in self._events if e.id == event_id]
+        added = self.invited.get(event_id, {})
+        return InviteTarget(
+            subject=occurrences[0].subject,
+            start=occurrences[0].start,
+            is_series=len(occurrences) > 1,
+            location=occurrences[0].location,
+            is_online_meeting=False,
+            required=list(added.get("required", [])),
+            optional=list(added.get("optional", [])),
+            resources=list(added.get("resources", [])),
+        )
+
+    def add_to_event(
+        self,
+        event_id: str,
+        required: list[str],
+        optional: list[str],
+        resources: list[str],
+        location: str | None = None,
+        send_invitations: bool = False,
+    ) -> None:
+        """Record what ``calendar invite`` adds (see
+        CalendarClient.add_to_event); nothing is sent.
+
+        Parameters
+        ----------
+        event_id : str
+            The event's id.
+        required, optional, resources : list[str]
+            Addresses added.
+        location : str or None
+            New location; None leaves it.
+        send_invitations : bool
+            Recorded in ``invited``.
+        """
+        added = self.invited.setdefault(
+            event_id, {"required": [], "optional": [], "resources": [], "sent": []}
+        )
+        added["required"] += required
+        added["optional"] += optional
+        added["resources"] += resources
+        if send_invitations:
+            added["sent"] += [*required, *optional, *resources]
+        if location is not None:
+            for i, e in enumerate(self._events):
+                if e.id == event_id:
+                    self._events[i] = replace(e, location=location)
 
     def delete_event(self, event_id: str) -> None:
         self._events = [e for e in self._events if e.id != event_id]
