@@ -672,12 +672,16 @@ def _calendar(argv: list[str]) -> int:
 
     if argv[:1] == ["add"]:
         return _calendar_add(argv[1:])
+    if argv[:1] == ["invite"]:
+        return _calendar_invite(argv[1:])
     p = argparse.ArgumentParser(
         prog="ewstui calendar",
         usage="ewstui calendar --from YYYY-MM-DD [--to YYYY-MM-DD] [--json] [options]\n"
-        "       ewstui calendar add --subject TEXT --start DATE[THH:MM] [--end ...] [...] [options]",
+        "       ewstui calendar add --subject TEXT --start DATE[THH:MM] [--end ...] [...] [options]\n"
+        "       ewstui calendar invite --subject TEXT --start DATE[THH:MM] [--attendee ...] [...] [options]",
         description="List your calendar events over a date range (both days included), oldest first. "
-        "`ewstui calendar add` creates an event (see `ewstui calendar add -h`). "
+        "`ewstui calendar add` creates an event (see `ewstui calendar add -h`); `ewstui calendar invite` "
+        "adds people and rooms to one (see `ewstui calendar invite -h`). "
         "Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
     )
     p.add_argument(
@@ -756,19 +760,22 @@ def _calendar_add(argv: list[str]) -> int:
         usage="ewstui calendar add --subject TEXT --start WHEN [--end WHEN] [--all-day] [--timezone TZ] "
         "[--location TEXT] [--body TEXT | --body-file FILE.md] [--attendee EMAIL ...] [--send-invites] "
         "[--sensitivity ...] [--show-as ...] [--reminder-minutes N] [--category TEXT ...] "
+        "[--repeat daily|weekly [--interval N] (--until DATE | --count N) [--skip DATE ...]] "
         "[--skip-if-exists] [--dry-run] [--json] [options]",
         description="Create an event in your calendar. WHEN is an ISO 8601 date (YYYY-MM-DD: an all-day "
         "event) or date-time (YYYY-MM-DDTHH:MM, in --timezone unless it has an offset). For an all-day event "
         "--end is its last day (included); for a timed one the end time. Nothing is sent to anyone unless "
-        "--send-invites is given. Connection options (--account, --email, --auth, ...) are as for ewstui "
-        "itself.",
+        "--send-invites is given. With --repeat it is a series starting with that event (weekly: on its "
+        "weekday). Connection options (--account, --email, --auth, ...) are as for ewstui itself.",
         epilog="examples:\n"
         '  ewstui calendar add --subject "Dialogue meeting" --start 2027-04-08 --end 2027-04-14 '
         "--location DMI --sensitivity private --show-as tentative --account dmi\n"
         '  ewstui calendar add --subject "Review" --start 2027-01-12T13:00 --end 2027-01-12T14:30 '
         "--attendee jane@corp.example --send-invites\n"
         '  ewstui calendar add --subject "Flight" --start 2027-03-01T07:15 --timezone Europe/Madrid '
-        "--body-file trip.md --dry-run",
+        "--body-file trip.md --dry-run\n"
+        '  ewstui calendar add --subject "Team meeting" --start 2027-01-04T09:00 --end 2027-01-04T10:00 '
+        "--repeat weekly --until 2027-12-20 --skip 2027-03-29 --skip 2027-12-27 --dry-run",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--subject", required=True, metavar="TEXT", help="The event's title")
@@ -831,6 +838,33 @@ def _calendar_add(argv: list[str]) -> int:
         help="Outlook category (repeat for more)",
     )
     p.add_argument(
+        "--repeat",
+        choices=list(add.REPEATS),
+        help="Make it a series: every day, or every week on the --start's weekday",
+    )
+    p.add_argument(
+        "--interval",
+        type=int,
+        default=1,
+        metavar="N",
+        help="With --repeat: every N days / weeks (default 1)",
+    )
+    ends = p.add_mutually_exclusive_group()
+    ends.add_argument(
+        "--until", metavar="DATE", help="With --repeat: the last day the series may fall on"
+    )
+    ends.add_argument(
+        "--count", type=int, metavar="N", help="With --repeat: the number of occurrences"
+    )
+    p.add_argument(
+        "--skip",
+        action="append",
+        default=[],
+        metavar="DATE",
+        help="With --repeat: leave out the occurrence on this day, e.g. a holiday (repeat for "
+        "more; not with --send-invites)",
+    )
+    p.add_argument(
         "--skip-if-exists",
         action="store_true",
         help="Don't create it if an event with the same subject and start is already there "
@@ -876,6 +910,11 @@ def _calendar_add(argv: list[str]) -> int:
             reminder_minutes=ns.reminder_minutes,
             categories=ns.category,
             send_invites=ns.send_invites,
+            repeat=ns.repeat,
+            interval=ns.interval,
+            until=ns.until,
+            count=ns.count,
+            skip=ns.skip,
         )
     except add.EventSpecError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -930,6 +969,174 @@ def _calendar_add(argv: list[str]) -> int:
         print("Added to your calendar:")
         print("\n".join(add.format_event_spec_lines(spec)))
         print(f"  Item id: {item_id}")
+    return 0
+
+
+def _calendar_invite(argv: list[str]) -> int:
+    """`ewstui calendar invite --subject TEXT --start WHEN [...]`: add
+    people and rooms to an event in your calendar, or its series (see
+    cli_calendar_invite.py). Any other options are the usual
+    connection/account ones.
+
+    Parameters
+    ----------
+    argv : list[str]
+        The arguments after ``calendar invite``.
+
+    Returns
+    -------
+    int
+        Exit code: 0, or 1 if the options, the lookup, the connection or
+        Exchange failed.
+    """
+    import argparse
+    import json
+
+    from . import cli_calendar_add as add
+    from . import cli_calendar_invite as inv
+
+    p = argparse.ArgumentParser(
+        prog="ewstui calendar invite",
+        allow_abbrev=False,
+        usage="ewstui calendar invite --subject TEXT --start WHEN [--timezone TZ] [--attendee EMAIL ...] "
+        "[--optional-attendee EMAIL ...] [--room ROOM ...] [--location TEXT] [--send-invites] "
+        "[--dry-run] [--json] [options]",
+        description="Add people and rooms to an event already in your calendar, found by its subject "
+        "and start (WHEN as for `calendar add`). If it is an occurrence of a series, the whole series "
+        "is changed. Only the attendees, rooms and (if given) location change, so e.g. the Teams "
+        "details Outlook put in the event stay. Nobody is sent anything unless --send-invites is "
+        "given; then only those added get the invitation. A room is booked by sending it one: it "
+        "accepts or declines. Connection options (--account, --email, --auth, ...) are as for ewstui "
+        "itself.",
+        epilog="examples:\n"
+        '  ewstui calendar invite --subject "Team meeting" --start 2027-01-04T09:00 --room "Room 4B" '
+        "--dry-run\n"
+        '  ewstui calendar invite --subject "Team meeting" --start 2027-01-04T09:00 --room "Room 4B" '
+        "--send-invites\n"
+        '  ewstui calendar invite --subject "Team meeting" --start 2027-01-04T09:00 '
+        "--attendee jane@corp.example --optional-attendee bob@corp.example --send-invites",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("--subject", required=True, metavar="TEXT", help="The event's title")
+    p.add_argument(
+        "--start",
+        required=True,
+        metavar="WHEN",
+        help="Its start (for a series: of any occurrence, e.g. the first)",
+    )
+    p.add_argument(
+        "--timezone",
+        metavar="TZ",
+        help="IANA timezone of --start, e.g. Europe/Copenhagen (default: this computer's)",
+    )
+    p.add_argument(
+        "--attendee",
+        action="append",
+        default=[],
+        metavar="EMAIL",
+        help="Add as a required attendee (repeat for more)",
+    )
+    p.add_argument(
+        "--optional-attendee",
+        action="append",
+        default=[],
+        metavar="EMAIL",
+        help="Add as an optional attendee (repeat for more)",
+    )
+    p.add_argument(
+        "--room",
+        action="append",
+        default=[],
+        metavar="ROOM",
+        help="Add a room: its address, or a name matching exactly one room (repeat for more)",
+    )
+    p.add_argument(
+        "--location",
+        metavar="TEXT",
+        help="Set the location (default: the rooms' names if the event has none)",
+    )
+    p.add_argument(
+        "--send-invites",
+        action="store_true",
+        help="Send those added the invitation (otherwise they're only added to the event)",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Find the event and rooms and print the change, without making it",
+    )
+    p.add_argument("--json", action="store_true", help="Print the change as JSON")
+    ns, positionals, rest = _split_positionals(p, argv)
+    if positionals:
+        p.error(f"unrecognized arguments: {' '.join(positionals)}")
+    try:
+        spec = inv.build_invite_spec(
+            subject=ns.subject,
+            start=ns.start,
+            timezone_name=ns.timezone,
+            attendees=ns.attendee,
+            optional_attendees=ns.optional_attendee,
+            rooms=ns.room,
+            location=ns.location,
+            send_invites=ns.send_invites,
+        )
+    except add.EventSpecError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    cfg = config_from_args(rest)
+    _setup_logging(cfg)
+    if cfg.demo:
+        from .demo_backend import DemoCalendarClient
+
+        client = DemoCalendarClient()
+    else:
+        from .ews_client import CalendarClient
+
+        account = _connect(cfg)
+        if account is None:
+            return 1
+        client = CalendarClient(account)
+    try:
+        event = inv.find_target_event(client, spec)
+        rooms = inv.resolve_rooms(client, spec.rooms)
+        target = client.get_invite_target(event.id)
+        plan = inv.plan_invite(target, spec, rooms)
+    except add.EventSpecError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    except Exception as e:  # noqa: BLE001 - Exchange's reason, not a traceback
+        print(f"error: looking up the event failed: {e}", file=sys.stderr)
+        if cfg.debug:
+            traceback.print_exc()
+        return 1
+    lines = inv.format_plan_lines(target, plan, spec.send_invites)
+    if plan.is_empty:
+        if ns.json:
+            print(json.dumps(inv.build_plan_record(target, plan, event.id, False), indent=2))
+        else:
+            print("Nothing to change:")
+            print("\n".join(lines))
+        return 0
+    if ns.dry_run:
+        if ns.json:
+            print(json.dumps(inv.build_plan_record(target, plan, event.id, False), indent=2))
+        else:
+            print("Would change (dry run, nothing saved or sent):")
+            print("\n".join(lines))
+        return 0
+    try:
+        inv.apply_invite(client, event.id, plan, spec.send_invites)
+    except Exception as e:  # noqa: BLE001 - Exchange's reason, not a traceback
+        print(f"error: changing the event failed: {e}", file=sys.stderr)
+        if cfg.debug:
+            traceback.print_exc()
+        return 1
+    if ns.json:
+        print(json.dumps(inv.build_plan_record(target, plan, event.id, True), indent=2))
+    else:
+        print("Changed:")
+        print("\n".join(lines))
     return 0
 
 

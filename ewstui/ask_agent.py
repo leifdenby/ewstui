@@ -167,6 +167,7 @@ You can act on my mailbox with ewstui's command line, `{ewstui}`:
 - `{ewstui} calendar` lists my calendar, `{ewstui} search` searches my mailbox,
   `{ewstui} contacts` looks people up; each has -h.
 - `{ewstui} calendar add` adds an event to my calendar (see its -h; try --dry-run first).
+  `{ewstui} calendar invite` adds people and rooms to an event already there (see its -h).
   Only add --send-invites if I asked you to invite people.
 """
 

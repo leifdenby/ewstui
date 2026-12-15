@@ -249,6 +249,171 @@ def test_live_client_saves_and_only_sends_invites_when_asked(
     assert saved["save"] == {"send_meeting_invitations": disposition}
 
 
+# --- series --------------------------------------------------------------
+
+
+def build_series(**kwargs: object) -> add.EventSpec:
+    """Build a weekly Monday 09-10 series in Copenhagen time.
+
+    Parameters
+    ----------
+    **kwargs
+        Passed on to ``build_event_spec``, over the defaults.
+
+    Returns
+    -------
+    add.EventSpec
+    """
+    defaults = {
+        "start": "2027-01-04T09:00",
+        "end": "2027-01-04T10:00",
+        "repeat": "weekly",
+        "until": "2027-12-20",
+    }
+    return build_spec(**{**defaults, **kwargs})
+
+
+def test_weekly_series_until_a_day() -> None:
+    spec = build_series(skip=["2027-03-29", "2027-01-04", "2027-03-29"])
+    r = spec.recurrence
+    days = r.occurrence_dates()
+    assert days[0] == date(2027, 1, 4) and days[-1] == date(2027, 12, 20) and len(days) == 51
+    assert all(d.weekday() == 0 for d in days)
+    assert r.skip == [date(2027, 1, 4), date(2027, 3, 29)]  # sorted, deduplicated
+    assert r.skip_indexes() == [1, 13]
+    assert add.format_recurrence(r) == (
+        "weekly on Mondays, until 2027-12-20 (last 2027-12-20, 49 occurrences)"
+    )
+
+
+def test_series_with_count_and_interval() -> None:
+    spec = build_series(until=None, count=5, interval=2)
+    r = spec.recurrence
+    assert r.occurrence_dates()[-1] == date(2027, 3, 1)
+    assert add.format_recurrence(r) == (
+        "every 2 weeks on Mondays, 5 times (last 2027-03-01, 5 occurrences)"
+    )
+
+
+def test_daily_all_day_series() -> None:
+    spec = build_spec(start="2027-04-08", repeat="daily", count=3, skip=["2027-04-09"])
+    assert spec.recurrence.occurrence_dates() == [date(2027, 4, d) for d in (8, 9, 10)]
+    assert spec.recurrence.skip_indexes() == [2]
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"until": None}, "either --until or --count"),
+        ({"count": 3}, "either --until or --count"),
+        ({"until": "2027-01-01"}, "is before the first event"),
+        ({"until": "2027-02-01T10:00"}, "--until takes a date"),
+        ({"until": None, "count": 1000}, "--count: expected"),
+        ({"interval": 0}, "--interval"),
+        ({"repeat": "monthly"}, "--repeat: expected"),
+        ({"skip": ["2027-01-05"]}, "no occurrence on 2027-01-05"),
+        ({"until": "2027-01-04", "skip": ["2027-01-04"]}, "leaves no occurrence"),
+        ({"end": "2027-01-12T10:00"}, "lasts longer than the 7 day"),
+        ({"repeat": "daily", "until": "2030-01-01"}, "at most 999"),
+        (
+            {"skip": ["2027-03-29"], "attendees": ["jane@corp.example"], "send_invites": True},
+            "can't be combined with --send-invites",
+        ),
+    ],
+)
+def test_invalid_series_options_are_refused(kwargs: dict, message: str) -> None:
+    with pytest.raises(add.EventSpecError, match=message):
+        build_series(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"until": "2027-02-01"}, {"count": 2}, {"skip": ["2027-01-11"]}, {"interval": 2}]
+)
+def test_series_options_need_repeat(kwargs: dict) -> None:
+    with pytest.raises(add.EventSpecError, match="go with --repeat"):
+        build_spec(start="2027-01-04T09:00", **kwargs)
+
+
+def test_series_without_skips_may_send_invites() -> None:
+    spec = build_series(attendees=["jane@corp.example"], send_invites=True)
+    assert spec.recurrence is not None and spec.send_invites
+
+
+@pytest.mark.parametrize(
+    "kwargs, boundary",
+    [({}, "EndDatePattern"), ({"until": None, "count": 10}, "NumberedPattern")],
+)
+def test_calendar_item_fields_for_a_series(kwargs: dict, boundary: str) -> None:
+    from exchangelib.recurrence import WeeklyPattern
+
+    fields = add.build_calendar_item_fields(build_series(**kwargs))
+    recurrence = fields["recurrence"]
+    assert isinstance(recurrence.pattern, WeeklyPattern)
+    assert recurrence.pattern.interval == 1 and recurrence.pattern.weekdays == [1]
+    assert type(recurrence.boundary).__name__ == boundary
+    assert recurrence.boundary.start == date(2027, 1, 4)
+    recurrence.clean()
+    CalendarItem(**fields).clean()
+
+
+class _FakeOccurrence:
+    """Stands in for a CalendarItem made from an OccurrenceItemId."""
+
+    deleted: list[tuple[int, object, dict]] = []
+
+    def __init__(self, **kwargs: object) -> None:
+        self.kwargs = kwargs
+        self.id = "AAMkNEW"
+
+    def save(self, **kwargs: object) -> None:
+        """Do nothing: only deletions are recorded here.
+
+        Parameters
+        ----------
+        **kwargs
+            ``save``'s options.
+        """
+
+    def delete(self, **kwargs: object) -> None:
+        """Record which occurrence was deleted, and how.
+
+        Parameters
+        ----------
+        **kwargs
+            ``delete``'s options.
+        """
+        item_id = self.kwargs["_id"]
+        _FakeOccurrence.deleted.append((item_id.instance_index, item_id.changekey, kwargs))
+
+
+def test_live_client_deletes_skipped_occurrences_last_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import exchangelib
+
+    monkeypatch.setattr(exchangelib, "CalendarItem", _FakeOccurrence)
+    _FakeOccurrence.deleted = []
+    spec = build_series(skip=["2027-01-11", "2027-03-29"])
+    assert add.save_event(CalendarClient(_FakeAccount()), spec) == "AAMkNEW"
+    assert [(i, ck) for i, ck, _ in _FakeOccurrence.deleted] == [(13, None), (2, None)]
+    assert all(
+        kw == {"send_meeting_cancellations": SEND_TO_NONE} for *_, kw in _FakeOccurrence.deleted
+    )
+
+
+def test_demo_series_lists_its_occurrences() -> None:
+    client = DemoCalendarClient()
+    spec = build_series(until="2027-02-01", skip=["2027-01-18"], timezone_name=None)
+    add.save_event(client, spec)
+    starts = [
+        e.start
+        for e in client.list_events(datetime(2027, 1, 1), datetime(2027, 2, 28))
+        if e.subject == "Meeting"
+    ]
+    assert [s.day for s in starts] == [4, 11, 25, 1]
+    assert all(s.hour == 9 for s in starts)
+
+
 # --- duplicates ----------------------------------------------------------
 
 
@@ -382,6 +547,45 @@ def test_existing_event_warns_or_is_skipped(tmp_path, capsys: pytest.CaptureFixt
     captured = capsys.readouterr()
     assert "Already in your calendar, not added" in captured.err
     assert captured.out == ""
+
+
+def test_series_dry_run_and_json(capsys: pytest.CaptureFixture) -> None:
+    argv = [
+        "calendar",
+        "add",
+        "--subject",
+        "Team meeting",
+        "--start",
+        "2027-01-04T09:00",
+        "--repeat",
+        "weekly",
+        "--until",
+        "2027-02-01",
+        "--skip",
+        "2027-01-18",
+        "--timezone",
+        CPH,
+        "--dry-run",
+    ]
+    assert main(argv) == 0
+    out = capsys.readouterr().out
+    assert "Repeats: weekly on Mondays, until 2027-02-01 (last 2027-02-01, 4 occurrences)" in out
+    assert "Skipped: 2027-01-18" in out
+    assert main([*argv, "--json"]) == 0
+    record = json.loads(capsys.readouterr().out)
+    assert record["recurrence"]["occurrences"] == [
+        "2027-01-04",
+        "2027-01-11",
+        "2027-01-25",
+        "2027-02-01",
+    ]
+
+
+def test_until_and_count_are_exclusive(capsys: pytest.CaptureFixture) -> None:
+    argv = ["calendar", "add", "--subject", "x", "--start", "2027-04-08", "--repeat", "daily"]
+    with pytest.raises(SystemExit):
+        main([*argv, "--until", "2027-04-10", "--count", "2"])
+    assert "not allowed with argument" in capsys.readouterr().err
 
 
 def test_listing_still_works_without_add(tmp_path, capsys: pytest.CaptureFixture) -> None:

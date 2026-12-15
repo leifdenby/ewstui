@@ -570,6 +570,9 @@ ewstui calendar add --subject "Review" --start 2027-01-12T13:00 --end 2027-01-12
 # check first: prints the event, saves nothing
 ewstui calendar add --subject "Flight" --start 2027-03-01T07:15 --timezone Europe/Madrid \
     --body-file trip.md --dry-run
+# a series: every Monday 09-10 through 2027, without two holidays
+ewstui calendar add --subject "Team meeting" --start 2027-01-04T09:00 --end 2027-01-04T10:00 \
+    --repeat weekly --until 2027-12-20 --skip 2027-03-29 --skip 2027-05-17 --dry-run
 ```
 
 - A date (`YYYY-MM-DD`) makes an all-day event, and its `--end` is the
@@ -585,11 +588,53 @@ ewstui calendar add --subject "Flight" --start 2027-03-01T07:15 --timezone Europ
   stdin), `--sensitivity normal|personal|private|confidential`,
   `--show-as free|tentative|busy|oof`, `--reminder-minutes N` (default
   no reminder), `--category TEXT` (repeatable).
+- `--repeat daily|weekly` makes a series that starts with the event
+  given (weekly: on its weekday), every `--interval N` days or weeks
+  (default 1). It needs an end: `--until DATE` (the last day it may
+  fall on) or `--count N` (at most 999). `--skip DATE` (repeatable)
+  leaves out the occurrence on that day, e.g. a holiday; it must be a
+  day the series falls on. Skipped occurrences are deleted right after
+  the series is saved, so `--skip` can't go with `--send-invites` (each
+  deletion would mail a cancellation): add the series without
+  invitations, check it, and send them from Outlook. `--dry-run` shows
+  the number of occurrences and the last one; with `--json` you get
+  every day it is held on.
 - The options are checked before logging in. If an event with the same
   subject and start is already there, you get a warning;
   `--skip-if-exists` skips it instead.
 - It prints what was added with its item id; `--json` gives the
   `calendar --json` fields plus `id`.
+
+### Inviting people and rooms to an event (`ewstui calendar invite`)
+
+To add people and rooms to an event already in your calendar, e.g. one
+`calendar add` made that Outlook then turned into a Teams meeting (which
+ewstui can't):
+
+```bash
+# check first: finds the event and the room, changes nothing
+ewstui calendar invite --subject "Team meeting" --start 2027-01-04T09:00 --room "Room 4B" --dry-run
+# book the room (it gets the invitation and accepts or declines)
+ewstui calendar invite --subject "Team meeting" --start 2027-01-04T09:00 --room "Room 4B" --send-invites
+# then the people
+ewstui calendar invite --subject "Team meeting" --start 2027-01-04T09:00 \
+    --attendee jane@corp.example --optional-attendee bob@corp.example --send-invites
+```
+
+- The event is found by its subject (any case) and start; it must be
+  the only one. For a series, give the start of any occurrence: the
+  whole series is changed.
+- Only the attendees, rooms and (with `--location`) the location
+  change, so the Teams details Outlook put in the event stay.
+- `--room` takes a room's address, or a name that matches exactly one
+  room in the organisation's room lists. If the event has no location,
+  it gets the rooms' names.
+- People and rooms already on the event are left as they are. With
+  `--send-invites` only those added get the invitation; without, they're
+  only added to the event (Outlook can send later). A room is only
+  booked once it gets the invitation.
+- `--dry-run` still logs in (to find the event and rooms), but changes
+  nothing; `--json` prints the change as JSON.
 
 ### Emails written elsewhere (`ewstui draft`)
 
