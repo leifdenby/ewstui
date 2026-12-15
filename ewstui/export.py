@@ -296,8 +296,33 @@ def _person(address: str, names: dict[str, str]) -> str:
     return f"{name} <{address}>" if name else address
 
 
+def read_body_text(detail: MessageDetail) -> str:
+    """Get the text of an email's body for a file.
+
+    Exchange's plain-text version flattens tables to one cell per line,
+    so an email whose HTML has a table is converted from the HTML to
+    Markdown instead, which keeps the table as a table. Other emails use
+    the plain-text body.
+
+    Parameters
+    ----------
+    detail : MessageDetail
+        The email.
+
+    Returns
+    -------
+    str
+        The body text, with no trailing whitespace.
+    """
+    if detail.body_html and re.search(r"<table\b", detail.body_html, re.IGNORECASE):
+        from .compose_markdown import convert_html_to_markdown
+
+        return convert_html_to_markdown(detail.body_html).rstrip()
+    return (detail.body_text or "").rstrip()
+
+
 def message_text(detail: MessageDetail, attachments: list[str]) -> str:
-    """The email as a small text file: headers, then Exchange's plain text body."""
+    """The email as a small text file: headers, then its body (see `read_body_text`)."""
     lines = [
         f"Subject: {detail.subject}",
         f"From: {_person(detail.sender, detail.names)}",
@@ -309,7 +334,7 @@ def message_text(detail: MessageDetail, attachments: list[str]) -> str:
     lines.append(f"Message-ID: {detail.internet_message_id or '(none)'}")
     if attachments:
         lines.append(f"Attachments: {', '.join(attachments)}")
-    return "\n".join(lines) + "\n\n" + (detail.body_text or "").rstrip() + "\n"
+    return "\n".join(lines) + "\n\n" + read_body_text(detail) + "\n"
 
 
 def email_record(

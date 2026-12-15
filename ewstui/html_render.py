@@ -4,7 +4,7 @@ The terminal can't change fonts or sizes, but most of the rest of an HTML
 email carries over: bold, italics, underline, strike-through, text colour
 (and inline highlights), links (clickable in terminals that support OSC 8
 hyperlinks), headings, bulleted and numbered lists, quoted replies, rules
-and paragraph breaks. Tables are flattened to one row per line.
+and paragraph breaks. Tables are laid out as aligned columns.
 
 Colours are made readable on the current theme: greys, black and white
 (which emails use for "normal" text and which would vanish on one theme
@@ -306,6 +306,11 @@ def pick_text_color_for(background: Color) -> Color:
     )
 
 
+def _join_contents(parts: list[Content]) -> Content:
+    """Join styled pieces of text into one line."""
+    return Content("").join(parts)
+
+
 class _ContentBuilder(HTMLParser):
     """Walks the HTML, collecting text and styled spans."""
 
@@ -326,6 +331,7 @@ class _ContentBuilder(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.background = background
         self.link_color = link_color
+        self.dim_color = dim_color
         self.dim_style = Style(foreground=dim_color) if dim_color else Style(dim=True)
         self.parts: list[str] = []
         self.spans: list[Span] = []
@@ -334,6 +340,10 @@ class _ContentBuilder(HTMLParser):
         self.pending_gap = ""  # space(s) to put before the next text on the line
         self.pending_gap_style: Style | None = None
         self.pending_bullet: str | None = None
+        # While inside a table: its events (start, end, data), laid out as a
+        # grid once the table closes.
+        self.table_events: list[tuple[str, str, object]] | None = None
+        self.table_depth = 0
 
     # -- output ----------------------------------------------------------
 
@@ -430,6 +440,14 @@ class _ContentBuilder(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Open an element: break the line for blocks and push its style."""
         attributes = {k.lower(): (v or "") for k, v in attrs}
+        if self.table_events is not None:
+            self.table_events.append(("start", tag, attributes))
+            self.table_depth += tag == "table"
+            return
+        if tag == "table" and not self._hidden():
+            self.table_events = []
+            self.table_depth = 1
+            return
         if tag in VOID_TAGS:
             self._handle_void(tag, attributes)
             return
@@ -556,6 +574,14 @@ class _ContentBuilder(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         """Close `tag` (and anything left open inside it)."""
+        if self.table_events is not None:
+            if tag == "table":
+                self.table_depth -= 1
+                if self.table_depth == 0:
+                    self._write_table()
+                    return
+            self.table_events.append(("end", tag, None))
+            return
         if tag in VOID_TAGS or not any(e.tag == tag for e in self.stack):
             return  # a stray end tag: ignore, as browsers do
         while self.stack:
@@ -567,6 +593,9 @@ class _ContentBuilder(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         """Write text, collapsing whitespace outside <pre>."""
+        if self.table_events is not None:
+            self.table_events.append(("data", "", data))
+            return
         if self._hidden():
             return
         if self._in_pre():
@@ -585,6 +614,112 @@ class _ContentBuilder(HTMLParser):
             self._emit_text(text)
             if data[-1] in " \t\r\n\f":
                 self._request_gap(" ")
+
+    # -- tables ----------------------------------------------------------
+
+    def _split_table_cells(self) -> list[list[tuple[int, list[tuple[str, str, object]]]]]:
+        """Sort the events of the table just closed into rows of cells.
+
+        Returns
+        -------
+        list
+            Per row, its cells as (column span, events of the cell).
+            Events of nested tables stay inside their cell.
+        """
+        rows: list[list[tuple[int, list[tuple[str, str, object]]]]] = []
+        cell: list[tuple[str, str, object]] | None = None
+        nested = 0
+        for kind, tag, value in self.table_events or []:
+            if tag == "table":
+                nested += kind == "start"
+                nested -= kind == "end"
+            if nested == 0 and tag == "tr" and kind == "start":
+                rows.append([])
+                cell = None
+            elif nested == 0 and tag in ("td", "th") and kind == "start":
+                if not rows:
+                    rows.append([])
+                span = str(value.get("colspan", "1")) if isinstance(value, dict) else "1"
+                cell = [(kind, tag, value)]
+                rows[-1].append((int(span) if span.isdigit() and int(span) > 0 else 1, cell))
+            elif nested == 0 and tag in ("td", "th", "tr") and kind == "end":
+                cell = None
+            elif cell is not None:
+                cell.append((kind, tag, value))
+        return rows
+
+    def _render_cell(self, events: list[tuple[str, str, object]]) -> list[Content]:
+        """Render the events of one table cell to its lines of text."""
+        sub = _ContentBuilder(self.background, self.link_color, self.dim_color)
+        for kind, tag, value in events:
+            if kind == "start":
+                sub.handle_starttag(tag, list(value.items()) if isinstance(value, dict) else [])
+            elif kind == "end":
+                sub.handle_endtag(tag)
+            else:
+                sub.handle_data(str(value))
+        sub.flush_table()
+        content = sub.build()
+        return content.split("\n", allow_blank=True) if content.plain else []
+
+    def _write_table(self) -> None:
+        """Lay out the table just closed as aligned columns, one line per row line."""
+        rows = []
+        for cells in self._split_table_cells():
+            rendered = [(span, self._render_cell(events)) for span, events in cells]
+            if any(lines for _, lines in rendered):
+                rows.append(rendered)
+        self.table_events = None
+        self.table_depth = 0
+        if not rows:
+            return
+        widths: list[int] = []
+        for row in rows:
+            column = 0
+            for span, lines in row:
+                if span == 1:
+                    width = max((line.cell_length for line in lines), default=0)
+                    widths += [0] * (column + 1 - len(widths))
+                    widths[column] = max(widths[column], width)
+                column += span
+        widths += [0] * (column - len(widths))
+        self._break(1)
+        for row in rows:
+            height = max(len(lines) for _, lines in row)
+            for n in range(height):
+                parts: list[Content] = []
+                column = 0
+                for i, (span, lines) in enumerate(row):
+                    line = lines[n] if n < len(lines) else Content("")
+                    if i < len(row) - 1:
+                        wanted = sum(widths[column : column + span]) + 2 * (span - 1)
+                        line = line.pad_right(max(0, wanted - line.cell_length) + 2)
+                    parts.append(line)
+                    column += span
+                self._write_content(_join_contents(parts))
+                self._write("\n")
+        self._break(1)
+
+    def _write_content(self, content: Content) -> None:
+        """Append styled text (without line breaks) at the end of a line."""
+        text = content.plain.rstrip()
+        if not text:
+            return
+        if self._at_line_start():
+            self._write_line_prefix()
+        offset = self.length
+        for span in content.spans:
+            if span.start < len(text):
+                self.spans.append(
+                    Span(offset + span.start, offset + min(span.end, len(text)), span.style)
+                )
+        self.parts.append(text)
+        self.length += len(text)
+
+    def flush_table(self) -> None:
+        """Lay out a table left open at the end of the HTML."""
+        if self.table_events is not None:
+            self._write_table()
 
     # -- result ----------------------------------------------------------
 
@@ -634,4 +769,5 @@ def render_html(
     )
     builder.feed(html)
     builder.close()
+    builder.flush_table()
     return builder.build()

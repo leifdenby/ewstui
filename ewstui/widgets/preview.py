@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.content import Content
@@ -10,6 +12,8 @@ from ..ews_client import EventSummary, MessageDetail
 from ..html_render import render_html
 from ..invites import render_invite_card
 from .message_header import render_header
+
+logger = logging.getLogger(__name__)
 
 
 class PreviewPane(VerticalScroll):
@@ -153,7 +157,8 @@ class PreviewPane(VerticalScroll):
 
     def _render_body(self, msg: MessageDetail, colors: dict[str, str]) -> Content:
         """Return the email's body: formatted from its HTML when it has one
-        (and H hasn't switched to plain text), otherwise its plain text.
+        (and H hasn't switched to plain text), otherwise its plain text,
+        which is also used if the HTML can't be rendered.
 
         Parameters
         ----------
@@ -169,12 +174,17 @@ class PreviewPane(VerticalScroll):
         """
         html = getattr(msg, "body_html", "")
         if html and not self.show_plain_text:
-            body = render_html(
-                html,
-                background=colors.get("background", "#000000"),
-                link_color=colors.get("accent"),
-                dim_color=colors.get("tux-dim"),
-            )
+            try:
+                body = render_html(
+                    html,
+                    background=colors.get("background", "#000000"),
+                    link_color=colors.get("accent"),
+                    dim_color=colors.get("tux-dim"),
+                )
+            except Exception:
+                # A rendering bug must not take the app down: show the plain text.
+                logger.exception("could not render the HTML body; showing plain text")
+                body = Content("")
             if body.plain.strip():
                 return body
         # Plain text: brackets in an email are never markup.
